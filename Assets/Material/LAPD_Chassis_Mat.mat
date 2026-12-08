@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 6
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_Name: LAPD_Chassis_Mat
+  m_Shader: {fileID: 20, guid: 0000000000000000f000000000000000, type: 0}
+  m_ShaderKeywords: 
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Cube:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 122e5147a6df4ca46af14d952cad2cc8, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Floats:
+    - _BackLightsBoost: 0
+    - _BlinkerLights_boost: 20
+    - _Blinker_L_Boost: 30
+    - _Blinker_R_Boost: 30
+    - _BumpDens: 1
+    - _CandyPower: 0
+    - _CandyScale: 0
+    - _Closs: 0
+    - _EmergencyLightsBoost: 97.01492
+    - _EmissionLM: 0.4
+    - _EmmisionBoost: 8.955223
+    - _EmmisionSpeed: 10
+    - _FlakeDens: 2
+    - _FresnelPower: 0.35892856
+    - _FresnelScale: 2
+    - _FrontLightsBoost: 0.1923077
+    - _Gloss: 0
+    - _Glossiness: 0.19642858
+    - _InvFade: 1
+    - _LerpValue: 0
+    - _LightsBoost: 14.925373
+    - _MetalicPower: 0
+    - _MetalicScale: 0
+    - _Parallax: 0.02
+    - _ReflectionBoost: 0.11940298
+    - _ReflectionPower: 0.05357143
+    - _Shininess: 1.9999998
+    - _Specular: 5.074627
+    - _SpecularLevel: 2
+    - _SpecularPower: 1.6071429
+    m_Colors:
+    - _AmbientColor: {r: 0.5588235, g: 0.5588235, b: 0.5588235, a: 1}
+    - _AmbientColor2: {r: 0.625, g: 0.625, b: 0.625, a: 1}
+    - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _DiffuseTint: {r: 1, g: 1, b: 1, a: 1}
+    - _ReflectColor: {r: 0.1458153, g: 0.5579584, b: 0.6397059, a: 0.5019608}
+    - _ReflectionColor: {r: 0.63235295, g: 0.63235295, b: 0.63235295, a: 1}
+    - _SpecColor: {r: 0.53676474, g: 0.53676474, b: 0.53676474, a: 1}
+    - _SpecularColor: {r: 0.5437392, g: 0.7239462, b: 0.8308824, a: 1}

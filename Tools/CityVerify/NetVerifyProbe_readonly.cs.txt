@@ -1,0 +1,113 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.Networking;
+
+// Temporary READ-ONLY network probe (server verification, 2026-12-07).
+// Connects to Photon the same way the Multiplayer button does, and issues GET-only
+// HTTP requests (no register/login/post). Remove before shipping.
+public static class NetVerifyProbeBootstrap
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Boot()
+    {
+        if (Application.platform != RuntimePlatform.PSP2) return;
+        GameObject host = new GameObject("NetVerifyProbe");
+        UnityEngine.Object.DontDestroyOnLoad(host);
+        host.AddComponent<NetVerifyProbe>();
+    }
+}
+
+public class NetVerifyProbe : MonoBehaviour
+{
+    private const string API = "https://kiskofa2006.serv00.net/games/TRP";
+    private string logPath;
+    private string lastState = "";
+    private float photonStart = -1f;
+    private bool photonDone;
+
+    private void Awake()
+    {
+        try { Directory.CreateDirectory("ux0:/data/ABCD12345"); logPath = "ux0:/data/ABCD12345/net_verify.txt"; }
+        catch { logPath = Path.Combine(Application.persistentDataPath, "net_verify.txt"); }
+        Write("probe=awake");
+    }
+
+    private IEnumerator Start()
+    {
+        yield return new WaitForSeconds(8f);
+        yield return StartCoroutine(GetWWW("api_root", API + "/"));
+        yield return StartCoroutine(GetUWR("api_root_uwr", API + "/"));
+        yield return StartCoroutine(GetWWW("chat_get", API + "/chat/chat_get_txt.php?room=vita_probe"));
+        yield return StartCoroutine(GetUWR("leaderboard", "https://kiskofa2006.serv00.net/cops/scripts/top_money.php?limit=3"));
+        yield return StartCoroutine(GetWWW("http_plain_ns", "http://ns.exitgamescloud.com:80/photon/n"));
+        Write("HTTP_DONE");
+
+        // Photon: same path as LoaderHud.multiplayer_click -> ConnectForMultiplayer.
+        while (bs._Loader == null || bs._LoaderHud == null) yield return null;
+        try
+        {
+            MethodInfo m = bs._LoaderHud.GetType().GetMethod("ConnectForMultiplayer", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (m != null) m.Invoke(bs._LoaderHud, null);
+            else { PhotonNetwork.offlineMode = false; bs._Loader.appId = 0; bs._Loader.Connect(); }
+            Write("PHOTON connect_called appId=" + PhotonNetwork.PhotonServerSettings.AppID + " ver=" + bs.settings.photonVersion);
+        }
+        catch (Exception ex) { Write("PHOTON connect_err " + ex); }
+        photonStart = Time.realtimeSinceStartup;
+    }
+
+    private void Update()
+    {
+        if (photonStart < 0f || photonDone) return;
+        string st = PhotonNetwork.connectionStateDetailed.ToString();
+        if (st != lastState)
+        {
+            lastState = st;
+            Write("PHOTON state=" + st + " server=" + PhotonNetwork.Server + " addr=" + PhotonNetwork.ServerAddress + " region=" + PhotonNetwork.networkingPeer.CloudRegion);
+        }
+        float t = Time.realtimeSinceStartup - photonStart;
+        if ((PhotonNetwork.insideLobby && t > 6f) || t > 60f)
+        {
+            photonDone = true;
+            Write("PHOTON_RESULT inLobby=" + PhotonNetwork.insideLobby + " connected=" + PhotonNetwork.connected +
+                  " players=" + PhotonNetwork.countOfPlayers + " rooms=" + PhotonNetwork.countOfRooms +
+                  " roomList=" + PhotonNetwork.GetRoomList().Length + " ping=" + PhotonNetwork.GetPing() + " t=" + t.ToString("F1"));
+        }
+    }
+
+    private IEnumerator GetWWW(string tag, string url)
+    {
+        float t0 = Time.realtimeSinceStartup;
+        WWW w = new WWW(url);
+        float deadline = t0 + 20f;
+        while (!w.isDone && Time.realtimeSinceStartup < deadline) yield return null;
+        string body = w.isDone && string.IsNullOrEmpty(w.error) ? w.text : "";
+        Write("HTTP " + tag + " via=WWW done=" + w.isDone + " err=" + (w.error ?? "none") + " bytes=" + (w.isDone && w.bytes != null ? w.bytes.Length : -1) +
+              " ms=" + ((Time.realtimeSinceStartup - t0) * 1000f).ToString("F0") + " head=" + Head(body));
+    }
+
+    private IEnumerator GetUWR(string tag, string url)
+    {
+        float t0 = Time.realtimeSinceStartup;
+        UnityWebRequest r = UnityWebRequest.Get(url);
+        r.timeout = 20;
+        yield return r.SendWebRequest();
+        Write("HTTP " + tag + " via=UWR code=" + r.responseCode + " err=" + (string.IsNullOrEmpty(r.error) ? "none" : r.error) +
+              " bytes=" + (r.downloadHandler != null && r.downloadHandler.data != null ? r.downloadHandler.data.Length : -1) +
+              " ms=" + ((Time.realtimeSinceStartup - t0) * 1000f).ToString("F0") + " head=" + Head(r.downloadHandler == null ? "" : r.downloadHandler.text));
+    }
+
+    private static string Head(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        s = s.Replace("\n", " ").Replace("\r", " ");
+        return s.Length > 60 ? s.Substring(0, 60) : s;
+    }
+
+    private void Write(string line)
+    {
+        try { File.AppendAllText(logPath, "[" + Time.realtimeSinceStartup.ToString("F1") + "] " + line + "\n"); } catch { }
+    }
+}

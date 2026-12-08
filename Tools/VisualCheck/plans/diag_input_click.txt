@@ -1,0 +1,5 @@
+capture:00_before
+click:480,272
+key:X:1000
+wait:1
+capture:01_click_x

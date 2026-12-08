@@ -1,0 +1,12 @@
+click:654,418
+wait:35
+capture:01_spawn
+key:W:5000
+wait:1
+capture:02_accel
+key:D:3000
+wait:1
+capture:03_steer_d
+key:A:3000
+wait:1
+capture:04_steer_a

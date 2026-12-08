@@ -1,0 +1,4 @@
+capture:00_title
+key:{UP}:150;X:150
+wait:30
+capture:01_training

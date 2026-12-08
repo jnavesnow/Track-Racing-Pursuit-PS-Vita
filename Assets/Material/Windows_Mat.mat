@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 6
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_Name: Windows_Mat
+  m_Shader: {fileID: 30, guid: 0000000000000000f000000000000000, type: 0}
+  m_ShaderKeywords: 
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: fbdb222ca7f16dc4d8490b585dfa29c3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Floats:
+    - _CandyPower: 0
+    - _CandyScale: 0
+    - _Cutoff: 0.85714287
+    - _FlakeDens: 2
+    - _FlareMultiplier: 10
+    - _FresnelPower: 0.1
+    - _FresnelScale: 0
+    - _Glossiness: 0.19642857
+    - _MetalicPower: 0
+    - _MetalicScale: 0
+    - _Opacity: 0.8928572
+    - _Reflect: 0.5
+    - _ReflectionPower: 0.026785716
+    - _Shininess: 0.054743774
+    - _SpecularLevel: 2
+    - _SpecularPower: 0.53571427
+    m_Colors:
+    - _AmbientColor: {r: 1, g: 1, b: 1, a: 1}
+    - _AmbientColor2: {r: 1, g: 1, b: 1, a: 1}
+    - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _DiffuseTint: {r: 0.5019608, g: 0.5019608, b: 0.5019608, a: 1}
+    - _ReflectionColor: {r: 1, g: 1, b: 1, a: 1}
+    - _SpecColor: {r: 0.6397059, g: 0.7912779, b: 1, a: 1}
+    - _SpecularColor: {r: 0.33574829, g: 0.46253246, b: 0.66176474, a: 0.019607844}

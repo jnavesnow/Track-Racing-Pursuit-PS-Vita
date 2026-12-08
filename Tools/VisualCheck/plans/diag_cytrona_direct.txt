@@ -1,0 +1,3 @@
+capture:after_load
+wait:10
+capture:settled

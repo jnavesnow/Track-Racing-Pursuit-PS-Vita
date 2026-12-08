@@ -1,0 +1,8 @@
+wait:2
+capture:00_menu
+wait:4
+capture:01_host_attempt
+wait:9
+capture:02_direct_or_loaded
+wait:12
+capture:03_settled

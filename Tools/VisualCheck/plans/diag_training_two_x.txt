@@ -1,0 +1,7 @@
+capture:00_title
+key:X:150
+wait:2
+capture:01_select
+key:X:150
+wait:30
+capture:02_spawn

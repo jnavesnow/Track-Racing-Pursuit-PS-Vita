@@ -1,0 +1,8 @@
+wait:1
+capture:p0
+key:X:80
+wait:2
+capture:p1_after_cross
+key:C:80
+wait:2
+capture:p2_after_circle

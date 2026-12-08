@@ -1,0 +1,5 @@
+wait:1
+capture:q0
+key:C:80
+wait:2
+capture:q1_after_circle

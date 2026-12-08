@@ -1,0 +1,133 @@
+// TEMPORARY read-only probe: drives Multiplayer -> Host -> Next -> Host and logs.
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using UnityEngine;
+
+public static class HostFlowProbeBootstrap
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Boot()
+    {
+        if (Application.platform != RuntimePlatform.PSP2) return;
+        GameObject host = new GameObject("HostFlowProbe");
+        UnityEngine.Object.DontDestroyOnLoad(host);
+        host.AddComponent<HostFlowProbe>();
+    }
+}
+
+public class HostFlowProbe : MonoBehaviour
+{
+    private string logPath;
+    private const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+    private void Awake()
+    {
+        try { Directory.CreateDirectory("ux0:/data/ABCD12345"); logPath = "ux0:/data/ABCD12345/host_flow.txt"; }
+        catch { logPath = Path.Combine(Application.persistentDataPath, "host_flow.txt"); }
+        Write("probe=awake");
+        Application.logMessageReceived += (c, s, t) => { if (t != LogType.Log || c.StartsWith("Show Window") || c.StartsWith("Close Window") || c.Contains("_click") || c.StartsWith("Host")) Write("LOG[" + t + "] " + c); };
+    }
+
+    private void Write(string s)
+    {
+        try { File.AppendAllText(logPath, Time.realtimeSinceStartup.ToString("F1") + " " + s + "\n"); } catch { }
+    }
+
+    private void InjectClick()
+    {
+        Type vi = typeof(VitaInput);
+        vi.GetField("menuClickPending", F).SetValue(null, true);
+        vi.GetField("menuClickTime", F).SetValue(null, Time.unscaledTime);
+    }
+
+    private string WinState()
+    {
+        if (bs.win == null) return "win=null";
+        return "win.enabled=" + bs.win.enabled + " actStr=" + bs.win.actStr + " photon=" + PhotonNetwork.connectionStateDetailed + " offline=" + PhotonNetwork.offlineMode + " ready=" + PhotonNetwork.connectedAndReady;
+    }
+
+    private List<Rect> Rects() { return (List<Rect>)typeof(Window).GetField("focusRects", F).GetValue(null); }
+
+    private void SetFocus(int i)
+    {
+        typeof(Window).GetField("focusIndex", F).SetValue(null, i);
+        typeof(Window).GetMethod("SnapToFocus", F).Invoke(null, null);
+    }
+
+    private IEnumerator Start()
+    {
+        float t0 = Time.realtimeSinceStartup;
+        while (UnityEngine.Object.FindObjectOfType<LoaderHud>() == null && Time.realtimeSinceStartup - t0 < 120f) yield return null;
+        LoaderHud hud = UnityEngine.Object.FindObjectOfType<LoaderHud>();
+        if (hud == null) { Write("NO_LOADERHUD"); yield break; }
+        yield return new WaitForSeconds(12f);
+        Write("MENU " + WinState());
+        if (bs.win != null && bs.win.enabled) { bs.win.CloseWindow(); Write("closed startup window"); }
+        yield return new WaitForSeconds(1f);
+
+        typeof(LoaderHud).GetMethod("multiplayer_click", F).Invoke(hud, null);
+        Write("multiplayer_click invoked");
+        yield return new WaitForSeconds(5f);
+        Write("MP " + WinState());
+
+        Button hb = (Button)typeof(LoaderHud).GetField("hostGame", F).GetValue(hud);
+        Camera cam = bs.CameraMain;
+        foreach (Button b in UnityEngine.Object.FindObjectsOfType<Button>())
+        {
+            Renderer r = b.GetComponent<Renderer>();
+            Vector3 sp = cam != null && r != null ? cam.WorldToScreenPoint(r.bounds.center) : Vector3.zero;
+            string txt = "";
+            try { txt = b.text; } catch { }
+            Write("BTN " + b.name + " txt='" + txt + "' active=" + b.gameObject.activeInHierarchy + " en=" + b.enabled + " ren=" + (r != null && r.enabled) + " screen=" + sp + (b == hb ? " <== hostGame" : ""));
+        }
+        if (hb == null) { Write("hostGame NULL"); yield break; }
+        Write("SHOT mp_screen");
+        yield return new WaitForSeconds(4f);
+
+        Vector3 hp = cam.WorldToScreenPoint(hb.GetComponent<Renderer>().bounds.center);
+        VitaInput.SetVirtualMousePosition(new Vector2(hp.x, hp.y));
+        yield return null; yield return null;
+        bool inter = hb.GetComponent<Renderer>().bounds.IntersectRay(cam.ScreenPointToRay(VitaInput.mousePosition));
+        Write("cursor on hostGame ray_hit=" + inter + " mouse=" + VitaInput.mousePosition);
+        InjectClick();
+        yield return new WaitForSeconds(1f);
+        Write("after hostGame click clicked=" + (Button.clicked != null ? Button.clicked.name : "null") + " " + WinState());
+        Write("SHOT host_window");
+        yield return new WaitForSeconds(4f);
+
+        if (bs.win.actStr != "HostGameWindow") { Write("HOSTGAMEWINDOW_NOT_OPEN"); Write("DONE"); yield break; }
+        List<Rect> rects = Rects();
+        Write("HostGameWindow focusRects=" + rects.Count + " first=" + (rects.Count > 0 ? rects[0].ToString() : "-"));
+        SetFocus(0);
+        yield return null;
+        InjectClick();
+        yield return new WaitForSeconds(1f);
+        Write("after Next " + WinState());
+        Write("SHOT select_map");
+        yield return new WaitForSeconds(4f);
+
+        rects = Rects();
+        List<Rect> tops = (List<Rect>)typeof(Window).GetField("focusTopRects", F).GetValue(null);
+        for (int i = 0; i < rects.Count; i++) Write("rect[" + i + "]=" + rects[i] + " top=" + (i < tops.Count ? tops[i].ToString() : "-"));
+        Write("mouse after snap=" + VitaInput.mousePosition + " (gui y=" + (Screen.height - VitaInput.mousePosition.y) + ")");
+        int host = -1;
+        for (int i = 1; i < rects.Count; i++)
+            if (Mathf.Abs(rects[i].y - rects[i - 1].y) < 1f && rects[i].x > rects[i - 1].x + 50f) host = i;
+        Write("host focus index=" + host);
+        if (host < 0) { Write("DONE"); yield break; }
+        SetFocus(host);
+        yield return null; yield return null;
+        Write("SHOT host_focused");
+        yield return new WaitForSeconds(3f);
+        Write("mouse on host=" + VitaInput.mousePosition + " focusIndex=" + typeof(Window).GetField("focusIndex", F).GetValue(null));
+        InjectClick();
+        yield return new WaitForSeconds(1.5f);
+        Write("after Host " + WinState());
+        Write("SHOT after_host");
+        yield return new WaitForSeconds(4f);
+        Write("DONE " + WinState());
+    }
+}

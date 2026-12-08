@@ -1,0 +1,5 @@
+wait:1
+capture:x0_before
+key:X:80
+wait:5
+capture:x1_after_cross

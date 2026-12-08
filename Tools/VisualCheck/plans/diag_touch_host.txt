@@ -1,0 +1,7 @@
+capture:00_before
+key:T:150
+wait:1
+capture:01_touch
+click:642,389
+wait:2
+capture:02_after

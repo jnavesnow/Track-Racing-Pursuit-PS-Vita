@@ -1,0 +1,6 @@
+click:506,279
+wait:3
+capture:training
+click:360,222
+wait:2
+capture:after_left

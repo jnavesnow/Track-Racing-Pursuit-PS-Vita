@@ -1,0 +1,4 @@
+capture:boot
+click:506,279
+wait:4
+capture:after_training

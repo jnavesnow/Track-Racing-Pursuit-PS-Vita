@@ -1,0 +1,4 @@
+capture:00_title
+click:517,305
+wait:3
+capture:01_training

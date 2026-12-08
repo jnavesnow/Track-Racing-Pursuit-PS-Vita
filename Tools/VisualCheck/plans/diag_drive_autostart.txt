@@ -1,0 +1,14 @@
+wait:22
+capture:00_spawn
+key:W:2500
+wait:1
+capture:01_accel
+key:D:1200
+wait:1
+capture:02_steer_right
+key:A:1200
+wait:1
+capture:03_steer_left
+key:W:2500
+wait:1
+capture:04_accel2

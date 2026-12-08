@@ -1,0 +1,1425 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using UnityEngine;
+
+// Temporary test-only probe. Injected by city_verify_run.ps1 and removed before
+// the final clean VPK is rebuilt. It is compiled only into the verification build.
+public static class CityVerifyProbeBootstrap
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Boot()
+    {
+        if (Application.platform != RuntimePlatform.PSP2) return;
+        GameObject host = new GameObject("CityVerifyProbe");
+        host.AddComponent<CityVerifyProbe>();
+    }
+}
+
+public class CityVerifyProbe : MonoBehaviour
+{
+    private string[] logPaths;
+    private static CityVerifyProbe instance;
+    private static bool uvLogged;
+    private static bool audioLogged;
+    private static bool nullLogged;
+    private static bool spawnDiagLogged;
+    private static float nextCarSample;
+    private static bool spawnScanLogged;
+    private static bool extraWcsDisabledOnce;
+    private static WheelCollider _carLabWheel;
+    private static float _carLabWheelT;
+    private static int _carLabWheelN;
+    private static bool _carMatrixApplied;
+    private static System.Collections.Generic.List<WheelCollider> _gridWheels = new System.Collections.Generic.List<WheelCollider>();
+    private static System.Collections.Generic.List<Rigidbody> _gridBodies = new System.Collections.Generic.List<Rigidbody>();
+    private static System.Collections.Generic.List<Vector3> _gridPos = new System.Collections.Generic.List<Vector3>();
+    private static float _gridT; private static int _gridN;
+
+    // Temporary wheel-lab state. This rig is created away from the player and
+    // only exists inside verification builds.
+    private const int WheelLabSurfaceCount = 25;
+    private static int wheelLabPhase = -1;
+    private static float nextWheelLabPhase;
+    private static GameObject wheelLabRoot;
+    private static GameObject wheelLabSurface;
+    private static WheelCollider wheelLabWheel;
+    private static Rigidbody wheelLabBody;
+    private static BoxCollider wheelLabBodyCollider;
+    private static int wheelLabSourceLayer;
+    private static RigidbodyInterpolation wheelLabSourceInterpolation;
+    private static CollisionDetectionMode wheelLabSourceCollisionDetection;
+    private static Vector3 wheelLabSourceCenterOfMass;
+    private static List<WheelCollider> wheelLabExtraWheels = new List<WheelCollider>();
+    private static Vector3 wheelLabOrigin;
+
+    // Temporary player-body collision experiment state.
+    private static int playerBodyPhase = -1;
+    private static float nextPlayerBodyPhase;
+    private static int freezePhase = -1;
+    private static float nextFreezePhase;
+    private static int bodyFixPhase = -1;
+    private static float nextBodyFixPhase;
+    private static Vector3 playerBodyBoxCenter;
+    private static Vector3 playerBodyBoxSize;
+    private static Vector3 playerHoldPos;
+    private static readonly float[] playerYTargets =
+    {
+        0.96f, 0.90f, 0.86f, 0.74f, 0.74f, 0.74f, 0.74f
+    };
+    private static Collider playerBodyBox;
+    private static bool playerBodyBoxEnabled;
+    private static int playerBodyBoxLayer;
+    private static List<WheelCollider> playerWheelsForIgnore = new List<WheelCollider>();
+    private static List<WheelCollider> playerExtraWheels = new List<WheelCollider>();
+    private static List<bool> playerExtraWheelEnabled = new List<bool>();
+    private static List<Collider> playerNonWheelColliders = new List<Collider>();
+    private static List<bool> playerNonWheelEnabled = new List<bool>();
+
+    public static void Note(string message)
+    {
+        if (instance != null) instance.Write("[note] " + message);
+    }
+
+    private void Awake()
+    {
+        if (FindObjectsOfType<CityVerifyProbe>().Length > 1)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        instance = this;
+        logPaths = new string[6];
+        try
+        {
+            Directory.CreateDirectory(Application.persistentDataPath);
+            logPaths[0] = Path.Combine(Application.persistentDataPath, "city_verify.txt");
+        }
+        catch { }
+        try
+        {
+            Directory.CreateDirectory(Application.temporaryCachePath);
+            logPaths[1] = Path.Combine(Application.temporaryCachePath, "city_verify.txt");
+        }
+        catch { }
+        try
+        {
+            Directory.CreateDirectory("ux0:/data/ABCD12345");
+            logPaths[2] = "ux0:/data/ABCD12345/city_verify.txt";
+        }
+        catch { }
+        try
+        {
+            Directory.CreateDirectory("ux0:/user/00/savedata/ABCD12345");
+            logPaths[3] = "ux0:/user/00/savedata/ABCD12345/city_verify.txt";
+        }
+        catch { }
+        logPaths[4] = "ux0:/city_verify.txt";
+        logPaths[5] = "tm0:/city_verify.txt";
+        DontDestroyOnLoad(gameObject);
+        string pathInfo = "probe=awake persistent=" + Application.persistentDataPath +
+                          " cache=" + Application.temporaryCachePath +
+                          " data=" + Application.dataPath;
+        Write(pathInfo);
+        Debug.Log(pathInfo);
+    }
+
+    private void Update()
+    {
+        if (Time.realtimeSinceStartup < nextSample) return;
+        nextSample = Time.realtimeSinceStartup + 0.1f;
+
+        WriteMenuState();
+        UpdateWheelLab();
+        UpdatePlayerBodyTest();
+        if (_gridWheels.Count > 0 && _gridN < 6 && Time.realtimeSinceStartup >= _gridT)
+        {
+            _gridT = Time.realtimeSinceStartup + 0.7f;
+            for (int gi=0; gi<_gridWheels.Count; gi++)
+            {
+                WheelCollider wcg=_gridWheels[gi]; if (wcg==null) continue;
+                WheelHit whg; bool gg=wcg.GetGroundHit(out whg);
+                Vector3 og=wcg.transform.TransformPoint(wcg.center);
+                float rg=wcg.radius+wcg.suspensionDistance;
+                RaycastHit[] rhg=Physics.RaycastAll(og,-wcg.transform.up,rg,~0,QueryTriggerInteraction.Ignore);
+                string rng="none"; for(int ri=0;ri<rhg.Length;ri++){ if(rhg[ri].collider==null||rhg[ri].collider==wcg) continue; rng=rhg[ri].collider.name+"@"+rhg[ri].collider.gameObject.layer+":"+rhg[ri].point.y.ToString("F2"); break; }
+                Write("GRID i="+_gridN+" gi="+gi+" pos="+Vec(_gridPos[gi])+" y="+wcg.transform.position.y.ToString("F2")+" originY="+og.y.ToString("F2")+" grounded="+gg+" hit="+(gg&&whg.collider!=null?whg.collider.name:"none")+" ray="+rng+" rbY="+(_gridBodies[gi]==null?"na":_gridBodies[gi].position.y.ToString("F2")));
+            }
+            _gridN++;
+        }
+        if (_carLabWheel != null && _carLabWheelN < 8 && Time.realtimeSinceStartup >= _carLabWheelT)
+        {
+            _carLabWheelT = Time.realtimeSinceStartup + 0.5f;
+            WriteActiveWheelLine("CARLABWHEEL", _carLabWheelN, _carLabWheel);
+            _carLabWheelN++;
+        }
+
+        Vector3 pos = Vector3.zero;
+        float speed = 0f;
+        bool hasPlayer = bs._Player != null;
+        if (hasPlayer)
+        {
+            pos = bs._Player.transform.position;
+            Rigidbody[] bodies = bs._Player.GetComponentsInChildren<Rigidbody>(true);
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                Rigidbody body = bodies[i];
+                if (body == null || body.isKinematic) continue;
+                float candidate = body.velocity.magnitude;
+                if (candidate > speed) speed = candidate;
+            }
+            if (bs._Player.cc != null && bs._Player.cc.rigidbody != null)
+            {
+                pos = bs._Player.cc.transform.position;
+                Vector3 carVelocity = bs._Player.cc.rigidbody.velocity;
+                speed = Mathf.Sqrt(carVelocity.x * carVelocity.x + carVelocity.z * carVelocity.z);
+            }
+        }
+
+        if (Application.loadedLevelName == "City" && hasPlayer && !spawnDiagLogged)
+        {
+            spawnDiagLogged = true;
+            Vector3 rayOrigin = pos + Vector3.up * 30f;
+            RaycastHit[] spawnHits = Physics.RaycastAll(rayOrigin, Vector3.down, 80f, ~0, QueryTriggerInteraction.Ignore);
+            float rbSpawnY = (bs._Player.cc != null && bs._Player.cc.rigidbody != null)
+                ? bs._Player.cc.rigidbody.position.y : 0f;
+            Write("SPAWNDIAG pos=" + pos.x.ToString("F3") + "," + pos.y.ToString("F3") + "," + pos.z.ToString("F3") +
+                  " rbY=" + rbSpawnY.ToString("F3") +
+                  " hits=" + spawnHits.Length);
+            int shownHits = 0;
+            for (int h = 0; h < spawnHits.Length && shownHits < 24; h++)
+            {
+                RaycastHit hit = spawnHits[h];
+                if (hit.collider == null) continue;
+                Write("SPAWNHIT name=" + hit.collider.name +
+                      " y=" + hit.point.y.ToString("F3") +
+                      " normalY=" + hit.normal.y.ToString("F3") +
+                      " dist=" + hit.distance.ToString("F2"));
+                shownHits++;
+            }
+            Collider[] overlaps = Physics.OverlapSphere(pos, 2f, ~0, QueryTriggerInteraction.Ignore);
+            Write("SPAWNOVERLAP count=" + overlaps.Length);
+            for (int h = 0; h < overlaps.Length && h < 24; h++)
+            {
+                if (overlaps[h] == null) continue;
+                Write("SPAWNOVERLAP name=" + overlaps[h].name +
+                      " pos=" + overlaps[h].transform.position.x.ToString("F2") + "," +
+                      overlaps[h].transform.position.y.ToString("F2") + "," +
+                      overlaps[h].transform.position.z.ToString("F2"));
+            }
+            if (bs._Player.cc != null && bs._Player.cc.wheels != null)
+            {
+                for (int w = 0; w < bs._Player.cc.wheels.Length; w++)
+                {
+                    WriteActiveWheelLine("WHEELDIAG", w, bs._Player.cc.wheels[w].wheelCollider);
+                }
+            }
+        }
+
+        if (Application.loadedLevelName == "City" && bs._Game != null && bs._Game.playersList != null &&
+            Time.realtimeSinceStartup >= nextCarSample)
+        {
+            nextCarSample = Time.realtimeSinceStartup + 1f;
+            List<Player> allPlayers = new List<Player>();
+            foreach (Player carPlayer in bs._Game.playersList)
+            {
+                if (carPlayer != null) allPlayers.Add(carPlayer);
+            }
+            Write("CARSUMMARY count=" + allPlayers.Count);
+            for (int h = 0; h < allPlayers.Count; h++)
+            {
+                Player carPlayer = allPlayers[h];
+                Vector3 carPos = carPlayer.cc != null ? carPlayer.cc.transform.position : carPlayer.transform.position;
+                float carSpeed = carPlayer.cc != null && carPlayer.cc.rigidbody != null
+                    ? carPlayer.cc.rigidbody.velocity.magnitude : 0f;
+                int v = (carPlayer == bs._Player) ? 0 : (bs._Game.bots.IndexOf(carPlayer) + 1);
+                float rbY = (carPlayer.cc != null && carPlayer.cc.rigidbody != null)
+                    ? carPlayer.cc.rigidbody.position.y : 0f;
+                string bodyInfo = "none";
+                if (carPlayer.cc != null)
+                {
+                    Collider[] ccs = carPlayer.cc.GetComponentsInChildren<Collider>(true);
+                    for (int ci = 0; ci < ccs.Length; ci++)
+                    {
+                        BoxCollider bc = ccs[ci] as BoxCollider;
+                        if (bc != null && bc.name == "coolboxdown")
+                        {
+                            bodyInfo = "enabled=" + bc.enabled + " trigger=" + bc.isTrigger +
+                                       " layer=" + bc.gameObject.layer +
+                                       " center=" + Vec(bc.center) + " size=" + Vec(bc.size) +
+                                       " goY=" + bc.transform.localPosition.y.ToString("F2");
+                            break;
+                        }
+                    }
+                }
+                Write("CAR go=" + carPlayer.name +
+                      " local=" + (carPlayer == bs._Player) +
+                      " bot=" + carPlayer.bot +
+                      " cop=" + carPlayer.team.cop +
+                      " variant=" + v +
+                      " pos=" + carPos.x.ToString("F2") + "," + carPos.y.ToString("F2") + "," + carPos.z.ToString("F2") +
+                      " rbY=" + rbY.ToString("F2") +
+                      " speed=" + carSpeed.ToString("F2") +
+                      " thr=" + (carPlayer.cc != null ? carPlayer.cc.throttleInput.ToString("F2") : "na") +
+                      " str=" + (carPlayer.cc != null ? carPlayer.cc.steerInput.ToString("F2") : "na") +
+                      " body=" + bodyInfo);
+                if (carPlayer.cc != null && carPlayer.cc.wheels != null)
+                {
+                    for (int w = 0; w < carPlayer.cc.wheels.Length; w++)
+                    {
+                        WriteActiveWheelLine("WHEEL", w, carPlayer.cc.wheels[w].wheelCollider);
+                    }
+                }
+            }
+            if (!extraWcsDisabledOnce && allPlayers.Count >= 3)
+            {
+                extraWcsDisabledOnce = true;
+                Write("FIXCAR begin");
+                for (int hh = 0; hh < allPlayers.Count; hh++)
+                {
+                    Player carPlayer = allPlayers[hh];
+                    if (carPlayer.cc == null) continue;
+                    System.Collections.Generic.HashSet<WheelCollider> ccWc = new System.Collections.Generic.HashSet<WheelCollider>();
+                    if (carPlayer.cc.wheels != null) { for (int ww=0;ww<carPlayer.cc.wheels.Length;ww++){ if (carPlayer.cc.wheels[ww]!=null && carPlayer.cc.wheels[ww].wheelCollider!=null) ccWc.Add(carPlayer.cc.wheels[ww].wheelCollider); } }
+                    WheelCollider[] allWc = carPlayer.cc.GetComponentsInChildren<WheelCollider>(true);
+                    int extraDisabled = 0;
+                    for (int ww=0;ww<allWc.Length;ww++){ if (!ccWc.Contains(allWc[ww]) && allWc[ww].enabled){ allWc[ww].enabled=false; extraDisabled++; } }
+                    Collider[] ccs2 = carPlayer.cc.GetComponentsInChildren<Collider>(true);
+                    for (int ci2 = 0; ci2 < ccs2.Length; ci2++) { BoxCollider bc2 = ccs2[ci2] as BoxCollider; if (bc2 != null && bc2.name == "coolboxdown") { bc2.isTrigger = true; break; } }
+                    Write("FIXCAR car=" + carPlayer.name + " extraDisabled=" + extraDisabled);
+                }
+                Write("FIXCAR done");
+                // Attach a clean lab wheel to the local player's rigidbody to isolate rig vs wheel-setup issues.
+                if (bs._Player != null && bs._Player.cc != null && bs._Player.cc.rigidbody != null && bs._Player.cc.wheels != null && bs._Player.cc.wheels.Length > 0)
+                {
+                    WheelCollider src = bs._Player.cc.wheels[0].wheelCollider;
+                    if (src != null)
+                    {
+                        GameObject go = new GameObject("CityVerifyCarLabWheel");
+                        go.transform.parent = bs._Player.cc.transform;
+                        go.transform.localPosition = bs._Player.cc.wheels[0].wheelCollider.transform.localPosition;
+                        go.transform.localRotation = Quaternion.identity;
+                        go.layer = src.gameObject.layer;
+                        WheelCollider wc = go.AddComponent<WheelCollider>();
+                        wc.radius = src.radius; wc.suspensionDistance = src.suspensionDistance; wc.center = src.center;
+                        wc.mass = src.mass; wc.suspensionSpring = src.suspensionSpring; wc.forwardFriction = src.forwardFriction; wc.sidewaysFriction = src.sidewaysFriction;
+                        wc.ConfigureVehicleSubsteps(1000,1,1);
+                        Write("CARLABWHEEL_ATTACHED name=" + go.name + " parent=" + bs._Player.cc.name);
+                        _carLabWheel = wc;
+                        _carLabWheelT = Time.realtimeSinceStartup + 1.0f;
+                        _carLabWheelN = 0;
+                    }
+                }
+                // Grid: map where WheelCollider grounding works
+                if (!_carMatrixApplied && bs._Player != null && bs._Player.cc != null)
+                {
+                    _carMatrixApplied = true;
+                    Vector3 basePos = bs._Player.cc.transform.position;
+                    WheelCollider src0 = bs._Player.cc.wheels[0].wheelCollider;
+                    Vector3[] pts = new Vector3[] {
+                        new Vector3(0f,0f,-220f),      // known good far
+                        new Vector3(0f,0f,0f),         // origin
+                        new Vector3(100f,0f,100f),     // far-ish
+                        new Vector3(basePos.x,0f,basePos.z), // car area
+                        new Vector3(basePos.x,0f,basePos.z+30f), // outside road footprint
+                        new Vector3(-200f,0f,100f),    // another far
+                        new Vector3(basePos.x+50f,0f,basePos.z), // offset in city
+                        new Vector3(0f,0f,220f),       // far opposite
+                    };
+                    for (int gi=0; gi<pts.Length; gi++)
+                    {
+                        Vector3 p = pts[gi];
+                        GameObject fb = new GameObject("GridBox_"+gi);
+                        fb.transform.position = new Vector3(p.x,0.44f,p.z);
+                        BoxCollider bc = fb.AddComponent<BoxCollider>(); bc.size=new Vector3(20f,0.2f,20f); bc.isTrigger=false;
+                        GameObject rg = new GameObject("GridRig_"+gi);
+                        rg.transform.position = new Vector3(p.x,1.15f,p.z);
+                        Rigidbody rb = rg.AddComponent<Rigidbody>(); rb.mass=1380f; rb.useGravity=true; rb.isKinematic=false; rb.freezeRotation=true;
+                        GameObject wg = new GameObject("GridWheel_"+gi); wg.transform.parent=rg.transform; wg.transform.localPosition=Vector3.zero; wg.layer=11;
+                        WheelCollider wc = wg.AddComponent<WheelCollider>();
+                        wc.radius=src0.radius; wc.suspensionDistance=src0.suspensionDistance; wc.center=src0.center; wc.mass=src0.mass;
+                        wc.suspensionSpring=src0.suspensionSpring; wc.forwardFriction=src0.forwardFriction; wc.sidewaysFriction=src0.sidewaysFriction;
+                        wc.ConfigureVehicleSubsteps(1000,1,1);
+                        _gridWheels.Add(wc); _gridBodies.Add(rb); _gridPos.Add(new Vector3(p.x,1.15f,p.z));
+                        Write("GRID_ATTACHED gi="+gi+" pos="+Vec(new Vector3(p.x,1.15f,p.z)));
+                    }
+                    _gridT=Time.realtimeSinceStartup+0.8f; _gridN=0;
+                    // Matrix on active cars: vary treatment per car
+                    for (int hh = 0; hh < allPlayers.Count && hh < 6; hh++)
+                    {
+                        Player cp = allPlayers[hh]; if (cp==null || cp.cc==null) continue;
+                        BoxCollider bbc = null; Collider[] ccs3 = cp.cc.GetComponentsInChildren<Collider>(true);
+                        for (int ci3=0;ci3<ccs3.Length;ci3++){ BoxCollider bb=ccs3[ci3] as BoxCollider; if(bb!=null && bb.name=="coolboxdown"){bbc=bb; break;} }
+                        string treat = "none";
+                        if (hh == 0) { treat="local_freeze_zero_disableExtraWc_keepTrigger"; if(cp.cc.rigidbody!=null){cp.cc.rigidbody.velocity=Vector3.zero;cp.cc.rigidbody.angularVelocity=Vector3.zero;cp.cc.rigidbody.freezeRotation=true;} }
+                        else if (hh == 1) { treat="bot_coolboxdown_disabled"; if(bbc!=null) bbc.enabled=false; }
+                        else if (hh == 2) { treat="bot_coolboxdown_raised_thin"; if(bbc!=null){bbc.isTrigger=false;bbc.enabled=true;bbc.center=new Vector3(bbc.center.x,1.0f,bbc.center.z);bbc.size=new Vector3(bbc.size.x,0.5f,bbc.size.z);} }
+                        else if (hh == 3) { treat="bot_coolboxdown_low_below_sweep"; if(bbc!=null){bbc.isTrigger=false;bbc.enabled=true;bbc.center=new Vector3(bbc.center.x,-1.0f,bbc.center.z);bbc.size=new Vector3(bbc.size.x,0.3f,bbc.size.z);} }
+                        else if (hh == 4) { treat="bot_coolboxdown_trigger"; if(bbc!=null){bbc.isTrigger=true;bbc.enabled=true;} }
+                        else if (hh == 5) { treat="bot_no_extra_wc_disable"; /* extras already disabled by FIXCAR; just log */ }
+                        Write("CARMATRIX car=" + cp.name + " idx=" + hh + " treat=" + treat);
+                    }
+                }
+            }
+        }
+
+        if (Application.loadedLevelName == "City" && !spawnScanLogged)
+        {
+            spawnScanLogged = true;
+            List<Spawn> scanSpawns = new List<Spawn>();
+            int raceCount = 0;
+            if (bs._Game.raceSpawns != null)
+            {
+                for (int h = 0; h < bs._Game.raceSpawns.Length; h++)
+                {
+                    if (bs._Game.raceSpawns[h] != null) { scanSpawns.Add(bs._Game.raceSpawns[h]); raceCount++; }
+                }
+            }
+            if (bs._Game.spawns != null)
+            {
+                for (int h = 0; h < bs._Game.spawns.Length; h++)
+                {
+                    if (bs._Game.spawns[h] != null) scanSpawns.Add(bs._Game.spawns[h]);
+                }
+            }
+            for (int h = 0; h < scanSpawns.Count; h++)
+            {
+                Vector3 sp = scanSpawns[h].pos;
+                RaycastHit[] hits = Physics.RaycastAll(sp + Vector3.up * 30f, Vector3.down, 80f, ~0, QueryTriggerInteraction.Ignore);
+                int valid = 0;
+                float bestScore = 9999f;
+                string best = "none";
+                for (int k = 0; k < hits.Length; k++)
+                {
+                    RaycastHit hit = hits[k];
+                    if (hit.collider == null || hit.normal.y <= 0.4f) continue;
+                    string hitName = hit.collider.name;
+                    if (hitName == "VitaGround" || hitName == "coolboxdown") continue;
+                    if (hit.point.y > sp.y + 1.25f) continue;
+                    valid++;
+                    float score = Mathf.Abs(hit.point.y - sp.y);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        best = hitName + "@" + hit.point.y.ToString("F2");
+                    }
+                }
+                Write("SPAWNSCAN kind=" + (h < raceCount ? "race" : "dm") +
+                      " idx=" + h +
+                      " pos=" + sp.x.ToString("F2") + "," + sp.y.ToString("F2") + "," + sp.z.ToString("F2") +
+                      " rawHits=" + hits.Length + " valid=" + valid + " best=" + best);
+            }
+        }
+
+        int colliders = FindObjectsOfType<Collider>().Length;
+        Renderer[] renderers = FindObjectsOfType<Renderer>();
+        int missingMaterials = 0;
+        int missingShaders = 0;
+        int nullTextures = 0;
+        int worldUntextured = 0;
+        List<string> nullTextureSamples = new List<string>();
+        List<string> worldUntexturedSamples = new List<string>();
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            bool nullCar = false;
+            Transform nt = renderers[i].transform;
+            while (nt != null)
+            {
+                if (bs._Player != null &&
+                    (nt == bs._Player.transform || (bs._Player.cc != null && nt == bs._Player.cc.transform)))
+                {
+                    nullCar = true;
+                    break;
+                }
+                nt = nt.parent;
+            }
+            Material[] materials = renderers[i].sharedMaterials;
+            for (int j = 0; j < materials.Length; j++)
+            {
+                Material material = materials[j];
+                if (material == null) { missingMaterials++; continue; }
+                if (material.shader == null) missingShaders++;
+                if (material.mainTexture == null)
+                {
+                    nullTextures++;
+                    if (nullTextureSamples.Count < 20)
+                    {
+                        nullTextureSamples.Add("NULLTEX go=" + renderers[i].name +
+                                               " mat=" + material.name +
+                                               " shader=" + (material.shader == null ? "null" : material.shader.name));
+                    }
+                    bool allowedNull = material.name == "black" ||
+                                       material.name == "bullets-No Name" ||
+                                       material.name == "nitroItem-No Name" ||
+                                       material.name == "No Name - Copy" ||
+                                       material.name == "rocketItem-No Name" ||
+                                       material.name == "Sprites-Default" ||
+                                       material.name == "UI/Default" ||
+                                       material.name == "Default UI Material";
+                    if (!nullCar && !allowedNull)
+                    {
+                        worldUntextured++;
+                        if (worldUntexturedSamples.Count < 20)
+                        {
+                            worldUntexturedSamples.Add("WORLDUNTEX go=" + renderers[i].name +
+                                                       " mat=" + material.name +
+                                                       " shader=" + (material.shader == null ? "null" : material.shader.name));
+                        }
+                    }
+                }
+            }
+        }
+
+        string uvInfo = "";
+        if (Application.loadedLevelName == "City" && hasPlayer && !uvLogged)
+        {
+            uvLogged = true;
+            int cityNoUv = 0;
+            int carNoUv = 0;
+            int cityUv = 0;
+            int carUv = 0;
+            int badUvRange = 0;
+            List<string> citySamples = new List<string>();
+            List<string> carSamples = new List<string>();
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer renderer = renderers[i];
+                MeshFilter filter = renderer.GetComponent<MeshFilter>();
+                Mesh mesh = filter == null ? null : filter.sharedMesh;
+                int uvLength = mesh == null || mesh.uv == null ? -1 : mesh.uv.Length;
+                bool isCar = false;
+                Transform t = renderer.transform;
+                while (t != null)
+                {
+                    if (t == bs._Player.transform || (bs._Player.cc != null && t == bs._Player.cc.transform))
+                    {
+                        isCar = true;
+                        break;
+                    }
+                    t = t.parent;
+                }
+                float minU = 0f, maxU = 0f, minV = 0f, maxV = 0f;
+                if (uvLength > 0)
+                {
+                    Vector2[] uvs = mesh.uv;
+                    minU = maxU = uvs[0].x;
+                    minV = maxV = uvs[0].y;
+                    for (int k = 1; k < uvs.Length; k++)
+                    {
+                        if (uvs[k].x < minU) minU = uvs[k].x;
+                        if (uvs[k].x > maxU) maxU = uvs[k].x;
+                        if (uvs[k].y < minV) minV = uvs[k].y;
+                        if (uvs[k].y > maxV) maxV = uvs[k].y;
+                    }
+                    if (!isCar && (minU < -1000f || maxU > 1000f || minV < -1000f || maxV > 1000f)) badUvRange++;
+                }
+                if (uvLength <= 0)
+                {
+                    if (isCar) carNoUv++; else cityNoUv++;
+                }
+                else
+                {
+                    if (isCar) carUv++; else cityUv++;
+                }
+                Material material = renderer.sharedMaterial;
+                string materialName = material == null ? "null" : material.name;
+                string shaderName = material == null || material.shader == null ? "null" : material.shader.name;
+                string textureName = material == null || material.mainTexture == null ? "null" : material.mainTexture.name;
+                string line = "UVDIAG car=" + isCar + " go=" + renderer.name +
+                              " mesh=" + (mesh == null ? "null" : mesh.name) +
+                              " mat=" + materialName + " shader=" + shaderName +
+                              " tex=" + textureName + " uv=" + uvLength +
+                              " verts=" + (mesh == null ? -1 : mesh.vertexCount) +
+                              " uvrange=" + minU.ToString("F2") + ".." + maxU.ToString("F2") +
+                              "," + minV.ToString("F2") + ".." + maxV.ToString("F2");
+                if (isCar)
+                {
+                    if (carSamples.Count < 8) carSamples.Add(line);
+                }
+                else if (renderer.name.Contains("Building") || renderer.name.Contains("Part_") ||
+                         renderer.name.Contains("Ground") || renderer.name.Contains("Road") ||
+                         renderer.name.Contains("track") || renderer.name.Contains("Test_"))
+                {
+                    if (citySamples.Count < 14) citySamples.Add(line);
+                }
+            }
+            uvInfo = " city_uv_ok=" + cityUv + " city_uv_empty=" + cityNoUv +
+                     " car_uv_ok=" + carUv + " car_uv_empty=" + carNoUv +
+                     " bad_uv_range=" + badUvRange;
+            Write("UVSUMMARY" + uvInfo);
+            for (int i = 0; i < citySamples.Count; i++) Write(citySamples[i]);
+            for (int i = 0; i < carSamples.Count; i++) Write(carSamples[i]);
+        }
+
+        if (Application.loadedLevelName == "City" && hasPlayer && !nullLogged)
+        {
+            nullLogged = true;
+            Write("NULLTEXSUMMARY count=" + nullTextures + " world_untextured=" + worldUntextured);
+            for (int i = 0; i < nullTextureSamples.Count; i++) Write(nullTextureSamples[i]);
+            for (int i = 0; i < worldUntexturedSamples.Count; i++) Write(worldUntexturedSamples[i]);
+        }
+
+        string audioInfo = "";
+        if (Application.loadedLevelName == "City" && hasPlayer)
+        {
+            AudioSource[] allAudio = FindObjectsOfType<AudioSource>();
+            int carAudio = 0;
+            int carClips = 0;
+            int carPlaying = 0;
+            List<string> audioSamples = new List<string>();
+            for (int i = 0; i < allAudio.Length; i++)
+            {
+                AudioSource audio = allAudio[i];
+                if (audio == null) continue;
+                bool isCar = false;
+                Transform t = audio.transform;
+                while (t != null)
+                {
+                    if (t == bs._Player.transform || (bs._Player.cc != null && t == bs._Player.cc.transform))
+                    {
+                        isCar = true;
+                        break;
+                    }
+                    t = t.parent;
+                }
+                if (!isCar) continue;
+                carAudio++;
+                if (audio.clip != null) carClips++;
+                if (audio.isPlaying) carPlaying++;
+                string clipName = audio.clip == null ? "null" : audio.clip.name;
+                if (audioSamples.Count < 12)
+                {
+                    audioSamples.Add("AUDIODIAG go=" + audio.name + " clip=" + clipName +
+                                     " play=" + audio.isPlaying + " loop=" + audio.loop +
+                                     " vol=" + audio.volume.ToString("F2") +
+                                     " pitch=" + audio.pitch.ToString("F2"));
+                }
+            }
+            audioInfo = " audio_car=" + carAudio + " audio_clip=" + carClips +
+                        " audio_playing=" + carPlaying +
+                        " audio_listeners=" + FindObjectsOfType<AudioListener>().Length;
+            if (!audioLogged)
+            {
+                audioLogged = true;
+                Write("AUDIOSUMMARY" + audioInfo);
+                for (int i = 0; i < audioSamples.Count; i++) Write(audioSamples[i]);
+            }
+        }
+
+        string photon = "";
+        try
+        {
+            photon = " offline=" + PhotonNetwork.offlineMode +
+                     " connected=" + PhotonNetwork.connected +
+                     " inroom=" + PhotonNetwork.inRoom +
+                     " room=" + (PhotonNetwork.room == null ? "null" : PhotonNetwork.room.name) +
+                     " queue=" + PhotonNetwork.isMessageQueueRunning;
+        }
+        catch (Exception ex) { photon = " photon_err=" + ex.Message; }
+        string clicked = "";
+        try { clicked = " clicked=" + (Button.clicked == null ? "null" : Button.clicked.name); }
+        catch (Exception ex) { clicked = " clicked_err=" + ex.Message; }
+
+
+        Write("sample scene=" + Application.loadedLevelName + " level=" + Application.loadedLevel +
+              " player=" + hasPlayer + " pos=" + pos.x.ToString("F3") + "," + pos.y.ToString("F3") + "," + pos.z.ToString("F3") +
+              " speed=" + speed.ToString("F3") + " colliders=" + colliders + " renderers=" + renderers.Length +
+              " mat_missing=" + missingMaterials + " shader_missing=" + missingShaders +
+              " timescale=" + Time.timeScale.ToString("F2") + photon + clicked +
+              " tex_null=" + nullTextures + " world_untextured=" + worldUntextured + uvInfo + audioInfo);
+    }
+
+    private string WheelLabLabel(int phase)
+    {
+        switch (phase)
+        {
+            case 0: return "box_thin_top0.54";
+            case 1: return "box_thick_top0.54";
+            case 2: return "convex_box_top0.54";
+            case 3: return "nonconvex_quad_top0.54";
+            case 4: return "box_thin_top0.74";
+            case 5: return "box_thin_top0.30";
+            case 6: return "box_small_top0.54";
+            case 7: return "box_thin_top0.54_wheel_layer_src";
+            case 8: return "box_thin_top0.54_wheel_layer_src_bodybox";
+            case 9: return "scaled_box_size1_top0.54";
+            case 10: return "scaled_box_size2_top0.54";
+            case 11: return "scaled_box_size2_nolayer11_top0.54";
+            case 12: return "scaled_box_interpolate";
+            case 13: return "scaled_box_source_center_of_mass";
+            case 14: return "scaled_box_interpolate_source_center_of_mass";
+            case 15: return "scaled_box_free_rotation";
+            case 16: return "scaled_box_eight_wheels";
+            case 17: return "scaled_box_free_rotation_eight_wheels";
+            case 18: return "bodybox_layer2";
+            case 19: return "bodybox_ignore_collision";
+            case 20: return "bodybox_raised";
+            case 21: return "bodybox_thin";
+            case 22: return "bodybox_layer2_ignore_collision";
+            case 23: return "bodybox_trigger";
+            case 24: return "bodybox_disabled";
+            default: return "done";
+        }
+    }
+
+    private void UpdateWheelLab()
+    {
+        if (Application.loadedLevelName != "City" || bs._Player == null || bs._Player.cc == null)
+        {
+            if (wheelLabRoot != null || wheelLabSurface != null) WheelLabCleanup();
+            return;
+        }
+
+        if (wheelLabPhase == 99) return;
+        if (wheelLabPhase >= 0 && Time.time < nextWheelLabPhase) return;
+
+        if (wheelLabPhase < 0)
+        {
+            WheelCollider source = null;
+            if (bs._Player.cc.wheels != null)
+            {
+                for (int i = 0; i < bs._Player.cc.wheels.Length; i++)
+                {
+                    if (bs._Player.cc.wheels[i] != null && bs._Player.cc.wheels[i].wheelCollider != null)
+                    {
+                        source = bs._Player.cc.wheels[i].wheelCollider;
+                        break;
+                    }
+                }
+            }
+            if (source == null) return;
+
+            wheelLabOrigin = ChooseWheelLabOrigin();
+            if (!CreateWheelLab(source))
+            {
+                Write("WHEELLAB create_failed");
+                wheelLabPhase = 99;
+                return;
+            }
+            Write("WHEELLAB_BEGIN origin=" + wheelLabOrigin.x.ToString("F1") + "," +
+                  wheelLabOrigin.y.ToString("F1") + "," + wheelLabOrigin.z.ToString("F1") +
+                  " srcRadius=" + source.radius.ToString("F3") +
+                  " srcSusp=" + source.suspensionDistance.ToString("F3") +
+                  " srcMass=" + source.mass.ToString("F2") +
+                  " srcSpring=" + source.suspensionSpring.spring.ToString("F1") +
+                  " srcTarget=" + source.suspensionSpring.targetPosition.ToString("F2"));
+            WheelLabStartSurface(0);
+            return;
+        }
+
+        if (wheelLabPhase >= WheelLabSurfaceCount)
+        {
+            Write("WHEELLAB_END phases=" + WheelLabSurfaceCount);
+            WheelLabCleanup();
+            wheelLabPhase = 99;
+            return;
+        }
+
+        LogWheelLabSurface(wheelLabPhase);
+        int next = wheelLabPhase + 1;
+        if (next >= WheelLabSurfaceCount)
+        {
+            Write("WHEELLAB_END phases=" + WheelLabSurfaceCount);
+            WheelLabCleanup();
+            wheelLabPhase = 99;
+            return;
+        }
+        WheelLabStartSurface(next);
+    }
+
+    private Vector3 ChooseWheelLabOrigin()
+    {
+        Vector3[] candidates = new Vector3[]
+        {
+            new Vector3(0f, 0f, 220f),
+            new Vector3(-220f, 0f, 0f),
+            new Vector3(0f, 0f, -220f),
+            new Vector3(220f, 0f, 0f)
+        };
+        Vector3 best = candidates[0];
+        int bestCount = int.MaxValue;
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            Collider[] hits = Physics.OverlapSphere(candidates[i] + Vector3.up * 1f, 8f, ~0, QueryTriggerInteraction.Ignore);
+            if (hits.Length < bestCount)
+            {
+                bestCount = hits.Length;
+                best = candidates[i];
+            }
+        }
+        Write("WHEELLAB_ORIGIN chosen=" + best.x.ToString("F1") + "," + best.y.ToString("F1") + "," + best.z.ToString("F1") +
+              " overlaps=" + bestCount);
+        return best;
+    }
+
+    private bool CreateWheelLab(WheelCollider source)
+    {
+        wheelLabRoot = new GameObject("CityVerifyWheelLab");
+        wheelLabRoot.transform.position = wheelLabOrigin + new Vector3(0f, 1.15f, 0f);
+        wheelLabRoot.transform.rotation = Quaternion.identity;
+
+        wheelLabBody = wheelLabRoot.AddComponent<Rigidbody>();
+        wheelLabBody.mass = 1380f;
+        wheelLabBody.drag = 0.02f;
+        wheelLabBody.angularDrag = 0.05f;
+        wheelLabBody.freezeRotation = true;
+        wheelLabBody.useGravity = true;
+        wheelLabBody.isKinematic = false;
+        wheelLabSourceInterpolation = RigidbodyInterpolation.None;
+        wheelLabSourceCollisionDetection = CollisionDetectionMode.Discrete;
+        wheelLabSourceCenterOfMass = Vector3.zero;
+        if (source.attachedRigidbody != null)
+        {
+            wheelLabSourceInterpolation = source.attachedRigidbody.interpolation;
+            wheelLabSourceCollisionDetection = source.attachedRigidbody.collisionDetectionMode;
+            wheelLabSourceCenterOfMass = source.attachedRigidbody.centerOfMass;
+        }
+
+        GameObject wheelGo = new GameObject("CityVerifyWheelLabWheel");
+        wheelGo.transform.parent = wheelLabRoot.transform;
+        wheelGo.transform.localPosition = Vector3.zero;
+        wheelGo.transform.localRotation = Quaternion.identity;
+        wheelLabWheel = wheelGo.AddComponent<WheelCollider>();
+
+        wheelLabWheel.radius = source.radius;
+        wheelLabWheel.suspensionDistance = source.suspensionDistance;
+        wheelLabWheel.center = source.center;
+        wheelLabWheel.forceAppPointDistance = source.forceAppPointDistance;
+        wheelLabWheel.mass = source.mass;
+        wheelLabSourceLayer = source.gameObject.layer;
+        wheelLabWheel.suspensionSpring = source.suspensionSpring;
+        wheelLabWheel.forwardFriction = source.forwardFriction;
+        wheelLabWheel.sidewaysFriction = source.sidewaysFriction;
+        wheelLabWheel.motorTorque = 0f;
+        wheelLabWheel.brakeTorque = 0f;
+        wheelLabWheel.steerAngle = 0f;
+        wheelLabWheel.ConfigureVehicleSubsteps(1000f, 1, 1);
+        return true;
+    }
+
+    private void WheelLabStartSurface(int phase)
+    {
+        if (wheelLabSurface != null)
+        {
+            Destroy(wheelLabSurface);
+            wheelLabSurface = null;
+        }
+
+        string label = WheelLabLabel(phase);
+        float top = 0.54f;
+        if (phase == 4) top = 0.74f;
+        if (phase == 5) top = 0.30f;
+
+        if (phase == 2)
+        {
+            wheelLabSurface = new GameObject("CityVerifySurface_" + label);
+            wheelLabSurface.transform.position = wheelLabOrigin + new Vector3(0f, top - 0.1f, 0f);
+            Mesh mesh = MakeBoxMesh(20f, 0.2f, 20f, "CityVerifyConvexBox");
+            MeshCollider mc = wheelLabSurface.AddComponent<MeshCollider>();
+            mc.sharedMesh = mesh;
+            mc.convex = true;
+            mc.isTrigger = false;
+        }
+        else if (phase == 3)
+        {
+            wheelLabSurface = new GameObject("CityVerifySurface_" + label);
+            wheelLabSurface.transform.position = wheelLabOrigin + new Vector3(0f, top, 0f);
+            Mesh mesh = MakeQuadMesh(20f, 20f, "CityVerifyNonConvexQuad");
+            MeshCollider mc = wheelLabSurface.AddComponent<MeshCollider>();
+            mc.sharedMesh = mesh;
+            mc.convex = false;
+            mc.isTrigger = false;
+        }
+        else if (phase >= 9)
+        {
+            // Mimic the scene CityRoadSurfaceCollider: non-uniform Transform scale
+            // with a small serialized BoxCollider size.
+            wheelLabSurface = new GameObject("CityVerifySurface_" + label);
+            wheelLabSurface.transform.position = wheelLabOrigin + new Vector3(0f, -15.46f, 0f);
+            wheelLabSurface.transform.localScale = new Vector3(19f, 16f, 9f);
+            BoxCollider bc = wheelLabSurface.AddComponent<BoxCollider>();
+            bc.size = (phase == 9) ? new Vector3(1f, 1f, 1f) : new Vector3(2f, 2f, 2f);
+            bc.isTrigger = false;
+        }
+        else
+        {
+            Vector3 size = new Vector3(20f, 0.2f, 20f);
+            if (phase == 1) size = new Vector3(20f, 2f, 20f);
+            if (phase == 6) size = new Vector3(2f, 0.2f, 2f);
+            wheelLabSurface = new GameObject("CityVerifySurface_" + label);
+            wheelLabSurface.transform.position = wheelLabOrigin + new Vector3(0f, top - size.y * 0.5f, 0f);
+            BoxCollider bc = wheelLabSurface.AddComponent<BoxCollider>();
+            bc.size = size;
+            bc.isTrigger = false;
+        }
+
+        wheelLabWheel.gameObject.layer = (phase == 11 ? 0 : (phase >= 7 ? wheelLabSourceLayer : 0));
+        if (wheelLabBodyCollider != null)
+        {
+            Destroy(wheelLabBodyCollider.gameObject);
+            wheelLabBodyCollider = null;
+        }
+        if (phase == 8 || (phase >= 18 && phase <= 24))
+        {
+            GameObject bodyBox = new GameObject("CityVerifyBodyBox");
+            bodyBox.transform.parent = wheelLabRoot.transform;
+            bodyBox.transform.localPosition = new Vector3(0f, 0.34753603f, 0f);
+            bodyBox.transform.localRotation = Quaternion.identity;
+            bodyBox.layer = (phase == 18 || phase == 22) ? 2 : wheelLabSourceLayer;
+            wheelLabBodyCollider = bodyBox.AddComponent<BoxCollider>();
+            wheelLabBodyCollider.size = (phase == 21)
+                ? new Vector3(2f, 0.5f, 2f)
+                : new Vector3(2f, 2f, 2f);
+            wheelLabBodyCollider.isTrigger = (phase == 23);
+            wheelLabBodyCollider.enabled = (phase != 24);
+            if (phase == 20)
+            {
+                bodyBox.transform.localPosition = new Vector3(0f, 1.2f, 0f);
+            }
+            if (phase == 19 || phase == 22)
+            {
+                Physics.IgnoreCollision(wheelLabWheel, wheelLabBodyCollider, true);
+            }
+        }
+
+        bool wantExtraWheels = phase >= 16;
+        if (wantExtraWheels && wheelLabExtraWheels.Count == 0)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject extraGo = new GameObject("CityVerifyWheelLabExtra" + i);
+                extraGo.transform.parent = wheelLabRoot.transform;
+                extraGo.transform.localPosition = new Vector3(-2f + i, 0f, 0f);
+                extraGo.transform.localRotation = Quaternion.identity;
+                extraGo.layer = wheelLabSourceLayer;
+                WheelCollider extra = extraGo.AddComponent<WheelCollider>();
+                extra.radius = wheelLabWheel.radius;
+                extra.suspensionDistance = wheelLabWheel.suspensionDistance;
+                extra.center = wheelLabWheel.center;
+                extra.mass = wheelLabWheel.mass;
+                extra.suspensionSpring = wheelLabWheel.suspensionSpring;
+                extra.forwardFriction = wheelLabWheel.forwardFriction;
+                extra.sidewaysFriction = wheelLabWheel.sidewaysFriction;
+                extra.enabled = false;
+                extra.ConfigureVehicleSubsteps(1000f, 1, 1);
+                wheelLabExtraWheels.Add(extra);
+            }
+        }
+        else if (!wantExtraWheels && wheelLabExtraWheels.Count > 0)
+        {
+            for (int i = 0; i < wheelLabExtraWheels.Count; i++)
+            {
+                if (wheelLabExtraWheels[i] != null) Destroy(wheelLabExtraWheels[i].gameObject);
+            }
+            wheelLabExtraWheels.Clear();
+        }
+
+        wheelLabBody.freezeRotation = !(phase == 15 || phase == 17);
+        wheelLabBody.interpolation = (phase == 12 || phase == 14 || phase >= 15)
+            ? wheelLabSourceInterpolation
+            : RigidbodyInterpolation.None;
+        wheelLabBody.collisionDetectionMode = wheelLabSourceCollisionDetection;
+        wheelLabBody.centerOfMass = (phase >= 13) ? wheelLabSourceCenterOfMass : Vector3.zero;
+
+        wheelLabRoot.transform.position = wheelLabOrigin + new Vector3(0f, 1.15f, 0f);
+        wheelLabRoot.transform.rotation = Quaternion.identity;
+        wheelLabBody.velocity = Vector3.zero;
+        wheelLabBody.angularVelocity = Vector3.zero;
+        wheelLabBody.WakeUp();
+        wheelLabPhase = phase;
+        nextWheelLabPhase = Time.time + 0.35f;
+    }
+
+    private Mesh MakeBoxMesh(float sx, float sy, float sz, string name)
+    {
+        float hx = sx * 0.5f;
+        float hy = sy * 0.5f;
+        float hz = sz * 0.5f;
+        Vector3[] vertices = new Vector3[]
+        {
+            new Vector3(-hx, -hy, -hz), new Vector3(hx, -hy, -hz),
+            new Vector3(hx, -hy, hz), new Vector3(-hx, -hy, hz),
+            new Vector3(-hx, hy, -hz), new Vector3(hx, hy, -hz),
+            new Vector3(hx, hy, hz), new Vector3(-hx, hy, hz)
+        };
+        int[] triangles = new int[]
+        {
+            0, 2, 1, 0, 3, 2,
+            4, 5, 6, 4, 6, 7,
+            0, 1, 5, 0, 5, 4,
+            1, 2, 6, 1, 6, 5,
+            2, 3, 7, 2, 7, 6,
+            3, 0, 4, 3, 4, 7
+        };
+        Mesh mesh = new Mesh();
+        mesh.name = name;
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private Mesh MakeQuadMesh(float sx, float sz, string name)
+    {
+        float hx = sx * 0.5f;
+        float hz = sz * 0.5f;
+        Vector3[] vertices = new Vector3[]
+        {
+            new Vector3(-hx, 0f, -hz),
+            new Vector3(hx, 0f, -hz),
+            new Vector3(hx, 0f, hz),
+            new Vector3(-hx, 0f, hz)
+        };
+        int[] triangles = new int[] { 0, 2, 1, 0, 3, 2 };
+        Mesh mesh = new Mesh();
+        mesh.name = name;
+        mesh.vertices = vertices;
+        mesh.triangles = triangles;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private void LogWheelLabSurface(int phase)
+    {
+        if (wheelLabWheel == null || wheelLabRoot == null) return;
+        Vector3 origin = wheelLabWheel.transform.TransformPoint(wheelLabWheel.center);
+        float reach = wheelLabWheel.radius + wheelLabWheel.suspensionDistance + 1f;
+        Vector3 down = -wheelLabWheel.transform.up;
+
+        WheelHit wh;
+        bool grounded = wheelLabWheel.GetGroundHit(out wh);
+        Write("WHEELLAB_SURFACE phase=" + phase +
+              " label=" + WheelLabLabel(phase) +
+              " bodyY=" + wheelLabRoot.transform.position.y.ToString("F3") +
+              " wheelY=" + wheelLabWheel.transform.position.y.ToString("F3") +
+              " wheelLayer=" + wheelLabWheel.gameObject.layer +
+              " bodyBox=" + (wheelLabBodyCollider != null) +
+              " freezeRot=" + wheelLabBody.freezeRotation +
+              " extraWheels=" + wheelLabExtraWheels.Count +
+              " grounded=" + grounded +
+              " hitY=" + (grounded ? wh.point.y.ToString("F3") : "none") +
+              " hitName=" + (grounded && wh.collider != null ? wh.collider.name : "none") +
+              " hitForce=" + (grounded ? wh.force.ToString("F1") : "na"));
+
+        RaycastHit[] rayHits = Physics.RaycastAll(origin, down, reach, ~0, QueryTriggerInteraction.Ignore);
+        LogWheelLabRayHit("RAY", rayHits, wheelLabWheel);
+        RaycastHit[] sphereHits = Physics.SphereCastAll(origin, wheelLabWheel.radius * 0.5f, down, reach, ~0, QueryTriggerInteraction.Ignore);
+        LogWheelLabRayHit("SPHERE", sphereHits, wheelLabWheel);
+    }
+
+    private void LogWheelLabRayHit(string kind, RaycastHit[] hits, WheelCollider ignore)
+    {
+        RaycastHit best = default(RaycastHit);
+        bool found = false;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            if (hits[i].collider == null || hits[i].collider == ignore) continue;
+            if (!found || hits[i].distance < best.distance)
+            {
+                best = hits[i];
+                found = true;
+            }
+        }
+        if (!found)
+        {
+            Write("WHEELLAB_" + kind + " hit=false");
+            return;
+        }
+        string type = best.collider == null ? "none" : best.collider.GetType().Name;
+        Write("WHEELLAB_" + kind + " hit=true name=" + best.collider.name +
+              " type=" + type +
+              " dist=" + best.distance.ToString("F3") +
+              " y=" + best.point.y.ToString("F3") +
+              " normalY=" + best.normal.y.ToString("F3"));
+    }
+
+    private void WheelLabCleanup()
+    {
+        if (wheelLabBodyCollider != null)
+        {
+            Destroy(wheelLabBodyCollider.gameObject);
+            wheelLabBodyCollider = null;
+        }
+        if (wheelLabSurface != null)
+        {
+            Destroy(wheelLabSurface);
+            wheelLabSurface = null;
+        }
+        for (int i = 0; i < wheelLabExtraWheels.Count; i++)
+        {
+            if (wheelLabExtraWheels[i] != null) Destroy(wheelLabExtraWheels[i].gameObject);
+        }
+        wheelLabExtraWheels.Clear();
+        if (wheelLabRoot != null)
+        {
+            Destroy(wheelLabRoot);
+            wheelLabRoot = null;
+        }
+        wheelLabWheel = null;
+        wheelLabBody = null;
+    }
+
+    private void WriteActiveWheelLine(string prefix, int index, WheelCollider wc)
+    {
+        if (wc == null)
+        {
+            Write(prefix + " i=" + index + " wc=null");
+            return;
+        }
+        WheelHit wh;
+        bool grounded = wc.GetGroundHit(out wh);
+        Vector3 origin = wc.transform.TransformPoint(wc.center);
+        float reach = wc.radius + wc.suspensionDistance + 0.5f;
+        float fullReach = wc.radius + wc.suspensionDistance;
+        float effectiveReach = wc.radius + wc.suspensionDistance *
+            (1f - Mathf.Clamp01(wc.suspensionSpring.targetPosition));
+        RaycastHit[] exactHits = Physics.RaycastAll(origin, -wc.transform.up, fullReach, ~0, QueryTriggerInteraction.Ignore);
+        string exactRay = "none";
+        for (int i = 0; i < exactHits.Length; i++)
+        {
+            if (exactHits[i].collider == null || exactHits[i].collider == wc) continue;
+            exactRay = exactHits[i].collider.name + "@" + exactHits[i].collider.gameObject.layer + ":" + exactHits[i].point.y.ToString("F2");
+            break;
+        }
+        RaycastHit[] effectiveHits = Physics.RaycastAll(origin, -wc.transform.up, effectiveReach, ~0, QueryTriggerInteraction.Ignore);
+        string effectiveRay = "none";
+        for (int i = 0; i < effectiveHits.Length; i++)
+        {
+            if (effectiveHits[i].collider == null || effectiveHits[i].collider == wc) continue;
+            effectiveRay = effectiveHits[i].collider.name + "@" + effectiveHits[i].collider.gameObject.layer + ":" + effectiveHits[i].point.y.ToString("F2");
+            break;
+        }
+        RaycastHit[] hits = Physics.RaycastAll(origin, -wc.transform.up, reach, ~0, QueryTriggerInteraction.Ignore);
+        string ray = "none";
+        int shown = 0;
+        for (int i = 0; i < hits.Length && shown < 4; i++)
+        {
+            if (hits[i].collider == null || hits[i].collider == wc) continue;
+            string hitName = hits[i].collider.name + "@" + hits[i].collider.gameObject.layer + ":" + hits[i].point.y.ToString("F2");
+            if (shown == 0) ray = hitName; else ray += ";" + hitName;
+            shown++;
+        }
+        Write(prefix + " i=" + index +
+              " layer=" + wc.gameObject.layer +
+              " active=" + wc.gameObject.activeInHierarchy +
+              " enabled=" + wc.enabled +
+              " y=" + wc.transform.position.y.ToString("F2") +
+              " originY=" + origin.y.ToString("F2") +
+              " radius=" + wc.radius.ToString("F3") +
+              " susp=" + wc.suspensionDistance.ToString("F3") +
+              " mass=" + wc.mass.ToString("F2") +
+              " sprung=" + wc.sprungMass.ToString("F2") +
+              " spring=" + wc.suspensionSpring.spring.ToString("F1") +
+              " target=" + wc.suspensionSpring.targetPosition.ToString("F2") +
+              " grounded=" + grounded +
+              " hitY=" + (grounded ? wh.point.y.ToString("F2") : "none") +
+              " hitName=" + (grounded && wh.collider != null ? wh.collider.name : "none") +
+              " effReach=" + effectiveReach.ToString("F3") +
+              " effRay=" + effectiveRay +
+              " exactRay=" + exactRay +
+              " ray=" + ray);
+    }
+
+    private void UpdatePlayerBodyTest()
+    {
+        if (Application.loadedLevelName != "City" || bs._Player == null || bs._Player.cc == null) return;
+        Rigidbody rb = bs._Player.cc.rigidbody;
+
+        if (playerBodyPhase >= playerYTargets.Length)
+        {
+            if (freezePhase >= 3)
+            {
+                UpdateBodyFixTest(rb);
+                return;
+            }
+            if (rb == null) { freezePhase = 3; return; }
+            if (freezePhase < 0)
+            {
+                rb.freezeRotation = true;
+                rb.position = playerHoldPos;
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.WakeUp();
+                freezePhase = 0;
+                nextFreezePhase = Time.realtimeSinceStartup + 2f;
+                return;
+            }
+            if (Time.realtimeSinceStartup < nextFreezePhase) return;
+            Write("FREEZE phase=" + freezePhase + " rbY=" + rb.position.y.ToString("F2") +
+                  " freeze=" + rb.freezeRotation);
+            if (bs._Player.cc.wheels != null)
+            {
+                for (int i = 0; i < bs._Player.cc.wheels.Length; i++)
+                {
+                    WriteActiveWheelLine("FREEZEWHEEL", i, bs._Player.cc.wheels[i].wheelCollider);
+                }
+            }
+            freezePhase++;
+            nextFreezePhase = Time.realtimeSinceStartup + 2f;
+            if (freezePhase >= 3)
+            {
+                rb.freezeRotation = false;
+                rb.position = playerHoldPos;
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.WakeUp();
+                Write("FREEZE_END");
+            }
+            return;
+        }
+
+        if (playerBodyPhase >= 0 && rb != null)
+        {
+            Vector3 hold = playerHoldPos;
+            hold.y = playerYTargets[playerBodyPhase];
+            rb.position = hold;
+            rb.velocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.WakeUp();
+        }
+
+        if (playerBodyPhase >= 0 && Time.realtimeSinceStartup < nextPlayerBodyPhase) return;
+
+        if (playerBodyPhase < 0)
+        {
+            Collider[] all = bs._Player.cc.GetComponentsInChildren<Collider>(true);
+            Write("BODYTEST_BEGIN colliders=" + all.Length);
+            Write("BODYTEST_TRANSFORM cc=" + Vec(bs._Player.cc.transform.position) +
+                  " rb=" + (rb == null ? "none" : Vec(rb.position)) +
+                  (rb == null ? "" : " mass=" + rb.mass.ToString("F1") +
+                   " com=" + Vec(rb.centerOfMass) +
+                   " interp=" + rb.interpolation +
+                   " cdm=" + rb.collisionDetectionMode +
+                   " freezeRot=" + rb.freezeRotation));
+            playerNonWheelColliders = new List<Collider>();
+            playerNonWheelEnabled = new List<bool>();
+            playerWheelsForIgnore = new List<WheelCollider>();
+            playerExtraWheels = new List<WheelCollider>();
+            playerExtraWheelEnabled = new List<bool>();
+            if (bs._Player.cc.wheels != null)
+            {
+                for (int i = 0; i < bs._Player.cc.wheels.Length; i++)
+                {
+                    WheelCollider wc = bs._Player.cc.wheels[i].wheelCollider;
+                    if (wc != null)
+                    {
+                        playerWheelsForIgnore.Add(wc);
+                        Write("BODYTEST_WHEELXFORM i=" + i +
+                              " local=" + Vec(wc.transform.localPosition) +
+                              " pos=" + Vec(wc.transform.position) +
+                              " parent=" + (wc.transform.parent == null ? "none" : wc.transform.parent.name) +
+                              " up=" + Vec(wc.transform.up) +
+                              " fwd=" + Vec(wc.transform.forward) +
+                              " scale=" + Vec(wc.transform.lossyScale) +
+                              " center=" + Vec(wc.center) +
+                              " attachedRb=" + (wc.attachedRigidbody == null ? "none" : wc.attachedRigidbody.name) +
+                              " sameRb=" + (wc.attachedRigidbody == rb));
+                    }
+                }
+            }
+            for (int i = 0; i < all.Length; i++)
+            {
+                Collider c = all[i];
+                if (c == null) continue;
+                Write("BODYTEST_COLLIDER i=" + i + " name=" + c.name + " type=" + c.GetType().Name +
+                      " layer=" + c.gameObject.layer + " enabled=" + c.enabled +
+                      " trigger=" + c.isTrigger +
+                      " center=" + Vec(c.bounds.center) + " size=" + Vec(c.bounds.size));
+                if (c is WheelCollider)
+                {
+                    WheelCollider wc = (WheelCollider)c;
+                    if (!playerWheelsForIgnore.Contains(wc))
+                    {
+                        playerExtraWheels.Add(wc);
+                        playerExtraWheelEnabled.Add(wc.enabled);
+                    }
+                }
+                else
+                {
+                    playerNonWheelColliders.Add(c);
+                    playerNonWheelEnabled.Add(c.enabled);
+                    if (c.name == "coolboxdown" && c is BoxCollider) playerBodyBox = c;
+                }
+            }
+            playerBodyBoxEnabled = playerBodyBox == null || playerBodyBox.enabled;
+            playerBodyBoxLayer = playerBodyBox == null ? -99 : playerBodyBox.gameObject.layer;
+            playerHoldPos = rb == null ? bs._Player.cc.transform.position : rb.position;
+            LogPlayerBodyPhase(0, "ride_height");
+            SchedulePlayerBodyPhase(1);
+            return;
+        }
+
+        if (playerBodyPhase == 4)
+        {
+            if (playerBodyBox != null) playerBodyBox.enabled = false;
+            for (int i = 0; i < playerExtraWheels.Count; i++)
+            {
+                if (playerExtraWheels[i] != null) playerExtraWheels[i].enabled = false;
+            }
+        }
+        else if (playerBodyPhase == 6)
+        {
+            if (playerBodyBox != null) playerBodyBox.enabled = playerBodyBoxEnabled;
+            for (int i = 0; i < playerExtraWheels.Count; i++)
+            {
+                if (playerExtraWheels[i] != null) playerExtraWheels[i].enabled = playerExtraWheelEnabled[i];
+            }
+        }
+
+        LogPlayerBodyPhase(playerBodyPhase, "ride_height");
+        if (playerBodyPhase == playerYTargets.Length - 1)
+        {
+            if (rb != null)
+            {
+                rb.position = playerHoldPos;
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.WakeUp();
+            }
+            Write("BODYTEST_END");
+            playerBodyPhase = playerYTargets.Length;
+        }
+        else
+        {
+            SchedulePlayerBodyPhase(playerBodyPhase + 1);
+        }
+    }
+
+    private void UpdateBodyFixTest(Rigidbody rb)
+    {
+        // Observation only: log active wheel grounded state after prefab/code fixes.
+        if (bodyFixPhase >= 5) return;
+        if (Time.realtimeSinceStartup < nextBodyFixPhase) return;
+        if (bodyFixPhase < 0)
+        {
+            bodyFixPhase = 0;
+            nextBodyFixPhase = Time.realtimeSinceStartup + 1.0f;
+            Write("WHEELFIX_OBS_BEGIN");
+            return;
+        }
+        Write("WHEELFIX_OBS phase=" + bodyFixPhase +
+              " rbY=" + (rb == null ? "none" : rb.position.y.ToString("F2")) +
+              " pos=" + (rb == null ? "none" : Vec(rb.position)));
+        if (bs._Player != null && bs._Player.cc != null && bs._Player.cc.wheels != null)
+        {
+            for (int i = 0; i < bs._Player.cc.wheels.Length; i++)
+            {
+                WriteActiveWheelLine("WHEELFIXWHEEL", i, bs._Player.cc.wheels[i].wheelCollider);
+            }
+        }
+        bodyFixPhase++;
+        nextBodyFixPhase = Time.realtimeSinceStartup + 1.5f;
+        if (bodyFixPhase >= 5) Write("WHEELFIX_OBS_END");
+    }
+
+    private static string Vec(Vector3 v)
+    {
+        return v.x.ToString("F2") + "," + v.y.ToString("F2") + "," + v.z.ToString("F2");
+    }
+
+    private void ResetActiveWheelColliders()
+    {
+        for (int i = 0; i < playerWheelsForIgnore.Count; i++)
+        {
+            WheelCollider wc = playerWheelsForIgnore[i];
+            if (wc == null) continue;
+            bool wasEnabled = wc.enabled;
+            wc.enabled = false;
+            wc.enabled = wasEnabled;
+            wc.ConfigureVehicleSubsteps(1000f, 1, 1);
+        }
+    }
+
+    private void SchedulePlayerBodyPhase(int phase)
+    {
+        playerBodyPhase = phase;
+        nextPlayerBodyPhase = Time.realtimeSinceStartup + 2f;
+    }
+
+    private void LogPlayerBodyPhase(int phase, string label)
+    {
+        int extraEnabled = 0;
+        for (int i = 0; i < playerExtraWheels.Count; i++)
+        {
+            if (playerExtraWheels[i] != null && playerExtraWheels[i].enabled) extraEnabled++;
+        }
+        Write("BODYTEST phase=" + phase + " label=" + label +
+              " targetY=" + (phase >= 0 && phase < playerYTargets.Length ? playerYTargets[phase].ToString("F2") : "na") +
+              " bodyEnabled=" + (playerBodyBox == null ? "na" : playerBodyBox.enabled.ToString()) +
+              " bodyLayer=" + (playerBodyBox == null ? -99 : playerBodyBox.gameObject.layer) +
+              " activeWheels=" + playerWheelsForIgnore.Count +
+              " extraWheels=" + playerExtraWheels.Count + "/" + extraEnabled);
+        if (bs._Player.cc != null && bs._Player.cc.wheels != null)
+        {
+            for (int i = 0; i < bs._Player.cc.wheels.Length; i++)
+            {
+                WriteActiveWheelLine("BODYWHEEL", i, bs._Player.cc.wheels[i].wheelCollider);
+            }
+        }
+    }
+
+    private float nextSample;
+
+    private void WriteMenuState()
+    {
+        if (bs.win == null || !bs.win.enabled) return;
+
+        const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
+        FieldInfo focusField = typeof(Window).GetField("focusIndex", staticFlags);
+        int focus = focusField == null ? -99 : (int)focusField.GetValue(null);
+
+        FieldInfo rectsField = typeof(Window).GetField("focusRects", staticFlags);
+        IList rects = rectsField == null ? null : rectsField.GetValue(null) as IList;
+
+        string rectText = "";
+        if (rects != null)
+        {
+            for (int i = 0; i < rects.Count; i++)
+            {
+                Rect rect = (Rect)rects[i];
+                rectText += i + ":" + rect.x.ToString("F0") + "," + rect.y.ToString("F0") +
+                            "," + rect.width.ToString("F0") + "x" + rect.height.ToString("F0") + ";";
+            }
+        }
+
+        string act = "";
+        FieldInfo actField = typeof(Window).GetField("actStr", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (actField != null) act = (string)actField.GetValue(bs.win);
+
+        int carIdx = -1;
+        if (bs._LoaderGui != null)
+        {
+            FieldInfo carField = typeof(LoaderGui).GetField("_carIdx", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (carField != null) carIdx = (int)carField.GetValue(bs._LoaderGui);
+        }
+
+        Vector3 mouse = VitaInput.mousePosition;
+        bool clickDown = VitaInput.HasMenuClick();
+        Write("menu act=" + act + " focus=" + focus + " count=" + (rects == null ? -1 : rects.Count) +
+              " rects=" + rectText + " mouse=" + mouse.x.ToString("F0") + "," + mouse.y.ToString("F0") +
+              " down=" + clickDown + " car=" + carIdx);
+    }
+
+    private void Write(string line)
+    {
+        string text = "[" + Time.realtimeSinceStartup.ToString("F1") + "] " + line + "\n";
+        for (int i = 0; i < logPaths.Length; i++)
+        {
+            if (string.IsNullOrEmpty(logPaths[i])) continue;
+            try
+            {
+                File.AppendAllText(logPaths[i], text);
+                return;
+            }
+            catch
+            {
+                // Try the next writable location. Test instrumentation must
+                // never affect gameplay.
+            }
+        }
+    }
+}

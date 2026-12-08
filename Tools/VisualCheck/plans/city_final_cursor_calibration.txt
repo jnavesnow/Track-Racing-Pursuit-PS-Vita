@@ -1,0 +1,10 @@
+wait:8
+capture:title_start
+key:L:120
+capture:title_right120
+key:J:120
+capture:title_left120
+key:I:120
+capture:title_up120
+key:K:120
+capture:title_down120

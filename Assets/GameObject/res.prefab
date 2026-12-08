@@ -1,0 +1,115 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1709254077376921
+GameObject:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  serializedVersion: 5
+  m_Component:
+  - component: {fileID: 4730242686860875}
+  - component: {fileID: 114724804207875695}
+  m_Layer: 0
+  m_Name: res
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4730242686860875
+Transform:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 1709254077376921}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: -0, z: -0}
+--- !u!114 &114724804207875695
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 1709254077376921}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 09332cb1da7246fec7f4b43d05df87b2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  victoryWin: {fileID: 8300000, guid: 38d323d985542b8499a5685ed76603b4, type: 3}
+  revenge: {fileID: 8300000, guid: ecd3f398070d78a4bb53df5def9dd421, type: 3}
+  firstBlood: {fileID: 8300000, guid: 899ece6099ba37541a82fa7633cc8558, type: 3}
+  kill1:
+  - {fileID: 8300000, guid: 7f36893593b14864ba85f72d9f782a0e, type: 3}
+  - {fileID: 8300000, guid: fbfb11ea4c0a1af4d86dc91632ff8209, type: 3}
+  - {fileID: 8300000, guid: ed10a4960e03c9a4abe7dd1783f92848, type: 3}
+  kill2: {fileID: 8300000, guid: ea2730f82a8541b459054a19da14687f, type: 3}
+  kill3: {fileID: 8300000, guid: 011e5f0f83961884e99b76dc01fe4047, type: 3}
+  kill4: {fileID: 8300000, guid: 0fdfee493717e3243ba5019f6cfc8f2d, type: 3}
+  three: {fileID: 8300000, guid: 12d3f741f744e854690ebecba42ce10b, type: 3}
+  two: {fileID: 8300000, guid: 6e02b77e894aa0345b961f93268df6e7, type: 3}
+  one: {fileID: 8300000, guid: bd4af118c45f0aa468d5d7be441f62b1, type: 3}
+  ownage: {fileID: 8300000, guid: 008b2d9721ee8074bbfe63a4767d4032, type: 3}
+  reload: {fileID: 8300000, guid: 88674893121c17343902b859c8ca60c2, type: 3}
+  prepare:
+  - {fileID: 8300000, guid: 16bcbb30646fc9e4b8aec755675b6df1, type: 3}
+  - {fileID: 8300000, guid: f3071e46f780dca4ba19252c469ae3b4, type: 3}
+  - {fileID: 8300000, guid: e863624643c1eeb488acb7ea489768c4, type: 3}
+  item:
+  - {fileID: 0}
+  - {fileID: 8300000, guid: d449645a05796ed4989505cfac3b65dd, type: 3}
+  - {fileID: 8300000, guid: f71bbe294e06c51469204462a0828881, type: 3}
+  - {fileID: 8300000, guid: 357c3e9f467109c44990143ed4845f66, type: 3}
+  - {fileID: 8300000, guid: 0782487ffa943204c842d81401b8c34b, type: 3}
+  pickup:
+  - {fileID: 8300000, guid: f83bb3941ef1a1346a21a9943439ef3b, type: 3}
+  - {fileID: 8300000, guid: 1961295c2b148604db38a44512a2b2aa, type: 3}
+  checkPoint: {fileID: 8300000, guid: 0582faf7f0477f44a82d573a93db8fc0, type: 3}
+  beep: {fileID: 8300000, guid: 8a3f2b8d85d726c47b8a9dea80680b97, type: 3}
+  missileDetected: {fileID: 8300000, guid: a0461729e8c47474d8055f8d79e3a8d5, type: 3}
+  start: {fileID: 8300000, guid: 39f4669272929ac4b9a8a948476b8b7e, type: 3}
+  checkpoint2:
+  - {fileID: 8300000, guid: 3db9444c9c964c442aee35e500a9bf81, type: 3}
+  - {fileID: 8300000, guid: 8912100997251364fbfa27a91a914f8c, type: 3}
+  nitro: {fileID: 8300000, guid: 3f1b9e8e144dbe5418b9406ceb2aba18, type: 3}
+  chat: {fileID: 8300000, guid: 40acf0e656ea4de48bb83c8bf786ccc3, type: 3}
+  hitSoundBig:
+  - {fileID: 8300000, guid: e70b10520669c6b4586fde699c5f8f87, type: 3}
+  - {fileID: 8300000, guid: 36d5fc897cdcf1b4593d28fc6ff618b3, type: 3}
+  - {fileID: 8300000, guid: d149e77b157204149a7fa30a88084c9a, type: 3}
+  hitSound:
+  - {fileID: 8300000, guid: 7ddd82bf8d80aac4faba0184de9e8ac4, type: 3}
+  - {fileID: 8300000, guid: ef76fd5336e9a9a40ab1028a6a7a3465, type: 3}
+  - {fileID: 8300000, guid: e3b27173f8ea3e540b8ca2be8b9b1f65, type: 3}
+  damageSound:
+  - {fileID: 8300000, guid: 66a594c74f3150449b27f4b34f3e30cb, type: 3}
+  hitFeedback: {fileID: 8300000, guid: 3e15c51080bec224390a1e28c64d2ea2, type: 3}
+  oskolok:
+  - {fileID: 8300000, guid: ea2730f82a8541b459054a19da14687f, type: 3}
+  - {fileID: 8300000, guid: 011e5f0f83961884e99b76dc01fe4047, type: 3}
+  - {fileID: 8300000, guid: 556ce00e1a3517947bed97278534dbe9, type: 3}
+  - {fileID: 8300000, guid: 77524d3db90bb9c45b998b92fda86da2, type: 3}
+  - {fileID: 8300000, guid: 7eac15d16b7bfdc4e9fa8f239559ade8, type: 3}
+  - {fileID: 8300000, guid: edb34772f58d0444bb8a3409fafc1260, type: 3}
+  - {fileID: 8300000, guid: 55c8c691ece369444a4e3255309acf80, type: 3}
+  - {fileID: 8300000, guid: 9b1fd592438294e45b433937d9429ed9, type: 3}
+  ric:
+  - {fileID: 8300000, guid: ce2daf9c87585df40953bb9df09a6503, type: 3}
+  - {fileID: 8300000, guid: 8bbd3f6bf93d7ee40af0228e1c80e844, type: 3}
+  - {fileID: 8300000, guid: d46d18cd4d8fe90428b0d934625381fd, type: 3}
+  gearChange:
+  - {fileID: 8300000, guid: fafac97566902c54b8d5c5310f471dae, type: 3}
+  - {fileID: 8300000, guid: 862035459a2133048921fddfe642ce9f, type: 3}
+  - {fileID: 8300000, guid: 9b8cccd41233ac144822a29e0e63e79e, type: 3}
+  pushButton: {fileID: 0}
+  necroSkin: {fileID: 11400000, guid: db058c821dfc56c4cb55f200a6dcbb7f, type: 2}
+  Cars:
+  - Bus
+  - Pickup Truck
+  - Sport Coupe
+  volumeFactor: 20
+  explosion: {fileID: 1709254077376921, guid: 2248bde0976f0c9428f6e92372a6d8fc, type: 2}

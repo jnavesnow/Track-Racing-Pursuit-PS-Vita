@@ -1,0 +1,12 @@
+capture:current
+click:506,279
+wait:3
+capture:training
+click:360,222
+wait:2
+capture:map_selected
+click:590,357
+wait:12
+capture:loaded
+wait:8
+capture:settled

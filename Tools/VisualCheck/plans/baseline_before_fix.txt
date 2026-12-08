@@ -1,0 +1,10 @@
+capture:gameplay_idle
+wait:2
+capture:gameplay_idle2
+key:W:2000
+wait:1
+capture:accel
+key:W:1500;D:500
+wait:1
+capture:steer_right
+note:stretched texture while steering

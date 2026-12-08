@@ -1,0 +1,7 @@
+capture:00_title
+key:{DOWN}:150
+wait:1
+capture:01_down
+key:X:150
+wait:3
+capture:02_after_x

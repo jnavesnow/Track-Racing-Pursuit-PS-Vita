@@ -1,0 +1,4 @@
+capture:00_car_select
+key:L:350;K:250;X:150
+wait:25
+capture:01_spawn

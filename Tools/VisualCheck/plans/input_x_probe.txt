@@ -1,0 +1,12 @@
+key:ESC:150
+wait:1
+capture:00_resumed
+key:X:150
+wait:1
+capture:01_x1
+key:X:150
+wait:1
+capture:02_x2
+key:W:5000
+wait:1
+capture:03_w

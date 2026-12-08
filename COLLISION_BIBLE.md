@@ -1,0 +1,17 @@
+﻿
+## Vita build round 2026-12-08
+- Ramps/concrete: AssetRipper split pieces (`X_NNNN_k`) had junk meshes. Editor/FixSplitColliders.cs rebuilds them from the static-batch "Combined Mesh" submesh k (world space -> local), writes Assets/Mesh/Rebatched/, and adds non-convex MeshColliders (layer 9) on road objects. 52 meshes fixed, 30 colliders added.
+- Network: VitaNet.cs rewrites kiskofa2006.serv00.net to http:// on Vita (no ISRG Root X1 cert on stock Vita) and resolves the Photon name server to IPv4 (fallback 216.120.180.53). VitaNetLog.cs writes ux0:data/ABCD12345/net_log.txt, with a summary on the "Not connected" window. LoaderHud retries the connection on Vita.
+- Physics: old build = EVP4 CarControl/CarWheel (WheelColliders, sideways drift friction 0.35 wheel / 0.5 car, mass 1380). New build = EVP5 VehicleController. The EVP4 components still sit on the car, disabled in effect.
+- LiveArea: Tools/VitaLiveArea/make_livearea.py makes the sce_sys images. AutoBuilder.CopyLiveArea copies them into every build.
+- Fire (burning car) was white: Particles_Additive_Layer.shader was a stand-in that ignored _TintColor and vertex color. Rewritten as a standard additive particle shader (2 x color x tint x tex).
+
+## Vita round 2026-12-08 (2)
+- Real-device net failure: "Photon port: FAIL at Connect: SocketException: Operation on non-blocking socket would block", "Web: FAIL Unknown Error".
+  - Sockets: the PSP2 socket layer reports an in-progress connect as "would block". Plugins/VitaSockets.dll (source in Tools/VitaSockets) connects non-blocking, then Polls until writable. It also retries would-block send/receive. It only does this on Vita (VitaNet sets VitaSockets.Enabled).
+  - Photon3Unity3D.dll is patched with Tools/VitaSockets/PatchPhoton.exe (Cecil) so the internal SocketTcp/SocketUdp socket calls go to VitaSockets. That is 10 call sites. The original DLL is in C:\Backups\TRP_New_collision_fix_20261207\round4_vitasock. PhotonPeer.SocketImplementation is ignored in Photon 4.0.5.
+  - Web: WebReq.cs replaces WWW/UnityWebRequest at every call site. On Vita, http:// goes through a small HTTP/1.1 client on those sockets. The native sceHttp fails. On PC it wraps UnityWebRequest.
+  - Editor test: Tools/CityVerify/VitaNetEditorCheck_editor.cs.txt. Photon auth passed, and GET/POST/401/404 passed.
+- Cockpit roof: the car bodies are single-sided, so from inside the roof was culled. Editor/BuildCockpitShell.cs builds Assets/Mesh/Cockpit/*_cockpit_shell.asset, an inward copy of the opaque body. Tools/VitaCockpit/inject_shell.py adds an inactive "CockpitShell" child to the racer/police prefabs (ripped prefabs have m_PrefabInternal 0, so ReplacePrefab writes nothing). CockpitShell.cs shows it on the camera's car in camera 0. The revo body mesh is empty (0 verts) in both exports.
+- Opaque stand-in shaders fixed: EVP Particles Alpha Blended Shadows (tire smoke/dust), EVP Tire Marks (+Bump) and Skidmarks are now transparent. Particles_Additive_Layer (fire) was fixed earlier.
+- Physics option (Settings > "Car Physics"): EVP4 CarControl/CarWheel cannot drive under Unity 2017 PhysX 3. On the Vita, with the old WheelColliders on, they had 0/4 ground contact and the car was unstable. So "Classic (drift)" is a handling preset on VehicleController: tireFriction x0.85, rear-loose friction balance +0.12, handlingBias +0.15, steering assist x0.3, handbrake slip x1.5, antiRoll x0.8. It is local player only and stored in PlayerPrefs "ClassicPhysics".

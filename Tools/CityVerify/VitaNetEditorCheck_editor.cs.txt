@@ -1,0 +1,76 @@
+// TEMPORARY: exercises the Vita network path from the editor.
+// 1) patched Photon3Unity3D.dll (socket calls through VitaSockets) connects + authenticates.
+// 2) WebReq's socket HTTP client (the Vita path) GETs and POSTs against the game server.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading;
+using ExitGames.Client.Photon;
+
+public class VitaNetEditorCheck : IPhotonPeerListener
+{
+	private static StreamWriter log;
+	private StatusCode lastStatus = (StatusCode)0;
+	private OperationResponse lastResp;
+
+	public void DebugReturn(DebugLevel level, string message) { log.WriteLine("  dbg " + level + ": " + message); }
+	public void OnOperationResponse(OperationResponse r) { lastResp = r; }
+	public void OnStatusChanged(StatusCode s) { lastStatus = s; log.WriteLine("  status " + s); }
+	public void OnEvent(EventData e) { }
+
+	private bool Wait(PhotonPeer peer, Func<bool> done, int ms)
+	{
+		DateTime end = DateTime.Now.AddMilliseconds(ms);
+		while (DateTime.Now < end) { if (peer != null) peer.Service(); if (done()) return true; Thread.Sleep(20); }
+		return false;
+	}
+
+	private void Photon()
+	{
+		PhotonPeer peer = new PhotonPeer(this, ConnectionProtocol.Tcp);
+		peer.Connect("216.120.180.53:4533", "NameServer");
+		bool ok = Wait(peer, () => lastStatus == StatusCode.Connect || lastStatus == StatusCode.Disconnect || (int)lastStatus >= 1020, 10000);
+		log.WriteLine("photon tcp connect: " + lastStatus + " ok=" + ok);
+		if (lastStatus == StatusCode.Connect)
+		{
+			peer.OpCustom(230, new Dictionary<byte, object> { { 224, "c9459579-dfb8-4e89-9b86-ac16f2db4dde" }, { 220, "1.88_test2" }, { 210, "eu" } }, true);
+			Wait(peer, () => lastResp != null, 8000);
+			log.WriteLine("photon auth: " + (lastResp == null ? "timeout" : ("rc=" + lastResp.ReturnCode + " " + lastResp.DebugMessage + " params=" + (lastResp.Parameters != null ? lastResp.Parameters.Count : 0))));
+		}
+		peer.Disconnect();
+		Wait(peer, () => false, 300);
+	}
+
+	private static void Http(WebReq r, string label)
+	{
+		DateTime end = DateTime.Now.AddSeconds(25);
+		while (!r.isDone && DateTime.Now < end) Thread.Sleep(20);
+		string body = r.text ?? "";
+		log.WriteLine(label + ": done=" + r.isDone + " code=" + r.responseCode + " err=" + r.error + " len=" + body.Length + " body=" + body.Substring(0, Math.Min(160, body.Length)).Replace("\n", " "));
+	}
+
+	public static void Run()
+	{
+		string path = Environment.GetEnvironmentVariable("NETCHECK_OUT") ?? "vitanetcheck.txt";
+		using (log = new StreamWriter(path))
+		{
+			try
+			{
+				VitaSockets.Enabled = true;
+				VitaSockets.Log = s => log.WriteLine("  vitasock: " + s);
+				new VitaNetEditorCheck().Photon();
+
+				WebReq.ForceSocketPath = true;
+				Http(WebReq.Get("http://kiskofa2006.serv00.net/games/TRP/").SendWebRequest(), "GET games/TRP");
+				Http(WebReq.WWW("http://kiskofa2006.serv00.net/games/TRP/top_money.php?limit=3"), "WWW top_money");
+				WebReq p = new WebReq("http://kiskofa2006.serv00.net/games/TRP/profile_get.php", "GET");
+				p.SetRequestHeader("Authorization", "Bearer invalid");
+				Http(p.SendWebRequest(), "GET profile_get (bad token)");
+				Http(WebReq.WWW("http://kiskofa2006.serv00.net/games/TRP/friends_add.php", Encoding.UTF8.GetBytes("{\"name\":\"x\"}"), new Dictionary<string, string> { { "Content-Type", "application/json" } }), "POST friends_add (no token)");
+				Http(WebReq.WWW("http://kiskofa2006.serv00.net/tm/cops.txt"), "WWW cops.txt (404 expected)");
+			}
+			catch (Exception e) { log.WriteLine("EXC " + e); }
+		}
+	}
+}

@@ -1,0 +1,7 @@
+capture:before
+key:{DOWN}:100
+wait:1
+capture:after_down
+key:ENTER:100
+wait:3
+capture:after_enter

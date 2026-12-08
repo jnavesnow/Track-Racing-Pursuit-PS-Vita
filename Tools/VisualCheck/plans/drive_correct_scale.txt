@@ -1,0 +1,11 @@
+capture:00_idle
+key:W:5000
+wait:1
+capture:01_accel_w
+key:D:3000
+wait:1
+capture:02_steer_d
+key:A:3000
+wait:1
+capture:03_steer_a
+note:correct scale 2.5 crop with controls dialog closed

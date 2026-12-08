@@ -1,0 +1,3 @@
+internal class CompilerGenerated3
+{
+}

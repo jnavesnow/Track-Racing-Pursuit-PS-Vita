@@ -1,0 +1,10 @@
+capture:00_before
+key:X:3000
+wait:1
+capture:01_cross
+key:D:1000
+wait:1
+capture:02_d
+key:{RIGHT}:1000
+wait:1
+capture:03_dpad_right

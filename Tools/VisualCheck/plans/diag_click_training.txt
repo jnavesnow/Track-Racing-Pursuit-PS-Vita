@@ -1,0 +1,4 @@
+capture:00_before
+click:506,278
+wait:2
+capture:01_after

@@ -1,0 +1,5 @@
+send:X:80
+wait:menu act=SelectMapWindow
+send:E:120 x4 gap250
+wait:menu act=SelectMapWindow focus=4
+send:X:120

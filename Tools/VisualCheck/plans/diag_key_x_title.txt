@@ -1,0 +1,4 @@
+capture:00_before
+key:X:150
+wait:5
+capture:01_after_x

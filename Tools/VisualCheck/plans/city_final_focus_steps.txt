@@ -1,0 +1,16 @@
+wait:1
+capture:s0
+key:E:80
+capture:s1
+key:E:80
+capture:s2
+key:E:80
+capture:s3
+key:E:80
+capture:s4
+key:E:80
+capture:s5
+key:E:80
+capture:s6
+key:E:80
+capture:s7

@@ -1,0 +1,8 @@
+wait:1
+capture:m0_start
+key:L:60
+key:I:100
+capture:m1_at_multiplayer
+key:X:80
+wait:2
+capture:m2_after_multiplayer_click

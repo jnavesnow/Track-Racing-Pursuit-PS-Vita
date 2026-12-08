@@ -1,0 +1,5 @@
+wait:1
+capture:v0
+key:P:80
+wait:2
+capture:v1_after_ps

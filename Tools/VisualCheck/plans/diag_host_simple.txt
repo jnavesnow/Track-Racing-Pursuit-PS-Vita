@@ -1,0 +1,10 @@
+capture:00_title
+key:X:150
+wait:1
+capture:01_host_window
+key:X:150
+wait:1
+capture:02_select_map
+key:X:150
+wait:30
+capture:03_spawn

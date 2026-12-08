@@ -1,0 +1,17 @@
+capture:00_default
+key:C:150
+wait:1
+capture:01_camera_next1
+key:C:150
+wait:1
+capture:02_camera_next2
+key:C:150
+wait:1
+capture:03_camera_next3
+key:C:150
+wait:1
+capture:04_camera_next4
+key:C:150
+wait:1
+capture:05_camera_next5
+note:C cycles camera modes in gameplay

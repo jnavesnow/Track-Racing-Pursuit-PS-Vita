@@ -1,0 +1,4 @@
+wait:1
+capture:r0_before
+key:E:80;E:80;E:80;E:80
+capture:r1_focus_host

@@ -1,0 +1,8 @@
+wait:1
+capture:h0_before
+key:J:235
+key:I:100
+capture:h1_at_host
+key:X:80
+wait:2
+capture:h2_after_host_click

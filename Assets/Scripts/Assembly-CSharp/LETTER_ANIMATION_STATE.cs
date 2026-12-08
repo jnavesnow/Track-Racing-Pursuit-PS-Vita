@@ -1,0 +1,6 @@
+public enum LETTER_ANIMATION_STATE
+{
+	PLAYING = 0,
+	STOPPED = 1,
+	WAITING = 2
+}

@@ -1,0 +1,5 @@
+wait:1
+capture:w0
+key:P:80
+wait:2
+capture:w1_clean

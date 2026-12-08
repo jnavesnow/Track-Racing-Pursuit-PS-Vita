@@ -1,0 +1,20 @@
+capture:00_stuck_before
+key:C:150
+wait:3
+capture:01_after_back
+click:500,279
+wait:4
+capture:02_map_select
+click:642,389
+wait:35
+capture:03_spawn_idle
+key:W:8000
+wait:1
+capture:04_after_long_w
+key:D:3000
+wait:1
+capture:05_after_steer_d
+key:A:3000
+wait:1
+capture:06_after_steer_a
+note:rehost and drive test from clean spawn

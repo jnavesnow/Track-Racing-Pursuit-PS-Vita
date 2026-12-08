@@ -1,0 +1,78 @@
+// TEMPORARY: checks from the PC whether the game's Photon AppIDs are still accepted.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using ExitGames.Client.Photon;
+using UnityEditor;
+
+public class PhotonNetCheck : IPhotonPeerListener
+{
+    private static StreamWriter log;
+    private StatusCode lastStatus = (StatusCode)0;
+    private OperationResponse lastResp;
+
+    public void DebugReturn(DebugLevel level, string message) { log.WriteLine("  dbg " + level + ": " + message); }
+    public void OnOperationResponse(OperationResponse r) { lastResp = r; }
+    public void OnStatusChanged(StatusCode s) { lastStatus = s; log.WriteLine("  status " + s); }
+    public void OnEvent(EventData e) { }
+
+    private static string Dump(OperationResponse r)
+    {
+        string s = "op=" + r.OperationCode + " rc=" + r.ReturnCode + " msg=" + r.DebugMessage;
+        if (r.Parameters != null)
+            foreach (KeyValuePair<byte, object> kv in r.Parameters)
+            {
+                object v = kv.Value;
+                if (v is string[]) v = string.Join(",", (string[])v);
+                s += " [" + kv.Key + "]=" + v;
+            }
+        return s;
+    }
+
+    private bool Wait(PhotonPeer peer, Func<bool> done, int ms)
+    {
+        DateTime end = DateTime.Now.AddMilliseconds(ms);
+        while (DateTime.Now < end) { peer.Service(); if (done()) return true; Thread.Sleep(20); }
+        return false;
+    }
+
+    private void Check(string appId, string version)
+    {
+        PhotonPeer peer = new PhotonPeer(this, ConnectionProtocol.Tcp);
+        log.WriteLine("== appId " + appId + " version " + version);
+        if (!peer.Connect("ns.exitgames.com:4533", "NameServer")) { log.WriteLine("  connect() returned false"); return; }
+        if (!Wait(peer, () => lastStatus == StatusCode.Connect || lastStatus == StatusCode.Disconnect || (int)lastStatus >= 1020, 8000) || lastStatus != StatusCode.Connect)
+        { log.WriteLine("  NOT CONNECTED status=" + lastStatus); peer.Disconnect(); return; }
+        lastResp = null;
+        peer.OpCustom(220, new Dictionary<byte, object> { { 224, appId } }, true);
+        Wait(peer, () => lastResp != null, 8000);
+        log.WriteLine("  GetRegions: " + (lastResp == null ? "timeout" : Dump(lastResp)));
+        foreach (string region in new[] { "eu", "us", "asia" })
+        {
+            lastResp = null;
+            peer.OpCustom(230, new Dictionary<byte, object> { { 224, appId }, { 220, version }, { 210, region } }, true);
+            Wait(peer, () => lastResp != null, 8000);
+            log.WriteLine("  Auth " + region + ": " + (lastResp == null ? "timeout" : Dump(lastResp)));
+            if (lastResp == null || lastStatus != StatusCode.Connect) break;
+        }
+        peer.Disconnect();
+        Wait(peer, () => false, 300);
+        lastStatus = (StatusCode)0;
+    }
+
+    public static void Run()
+    {
+        string path = Environment.GetEnvironmentVariable("NETCHECK_OUT") ?? "netcheck.txt";
+        using (log = new StreamWriter(path))
+        {
+            try
+            {
+                PhotonNetCheck c = new PhotonNetCheck();
+                foreach (string id in new[] { "c9459579-dfb8-4e89-9b86-ac16f2db4dde", "705f9e09-bbd4-41d2-a086-b93b85a3f45e", "b90a7a4a-76bd-4a88-aa30-5f159b31f69a", "35d8975d-c46f-4f89-a5f2-d7f068d79079", "ca216548-4ef2-4c4d-a6c9-d959d160d825" })
+                    c.Check(id, "1.88_test2");
+            }
+            catch (Exception e) { log.WriteLine("EXC " + e); }
+        }
+    }
+}

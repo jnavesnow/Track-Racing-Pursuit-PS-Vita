@@ -1,0 +1,11 @@
+wait:22
+capture:00_spawn
+key:X:2500
+wait:1
+capture:01_cross_accel
+key:V:150
+wait:1
+capture:02_triangle_cycle
+key:X:2500
+wait:1
+capture:03_cross_accel2

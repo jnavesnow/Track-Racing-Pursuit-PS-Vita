@@ -1,0 +1,121 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1709254077376921
+GameObject:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  serializedVersion: 5
+  m_Component:
+  - component: {fileID: 4730242686860875}
+  - component: {fileID: 114724804207875695}
+  m_Layer: 0
+  m_Name: Settings
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4730242686860875
+Transform:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 1709254077376921}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_RootOrder: 0
+  m_LocalEulerAnglesHint: {x: 0, y: -0, z: -0}
+--- !u!114 &114724804207875695
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_GameObject: {fileID: 1709254077376921}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c1ac99385ca7ec3a72b980df5396ae9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  old: 0
+  photonVersion: 2
+  serv:
+    redirectUrl: https://kiskofa2006.serv00.net
+    redirectText: New game version available! Please run game from {0}
+    blocksites: []
+    appIds:
+    - c9459579-dfb8-4e89-9b86-ac16f2db4dde
+    - 705f9e09-bbd4-41d2-a086-b93b85a3f45e
+    - b90a7a4a-76bd-4a88-aa30-5f159b31f69a
+    - 34cef74a-c26a-4e27-b108-56b9c6405085
+    - 35d8975d-c46f-4f89-a5f2-d7f068d79079
+    warntext: 
+    jsUrl: /web2/runJsUnity.js
+    music: https://kiskofa2006.serv00.net/cops/cops.mp3
+    warnSites: []
+    ownSites:
+    - kiskofa2006.serv00.net
+    facebookFeedUrl: dmrace
+    facebookAccessToken: 261172830687941|d5mN7DtR-LQoNlBW9JFBL7gM_h4
+    vkFeedUrl: trackracing
+  haveCar: 0
+  release: 1
+  version: 236
+  _mpVersion: 10
+  megaLife: 0
+  gameType: 2
+  lerpMove: 3
+  lerpRot: 3
+  offline: 0
+  nitroForce: 10
+  m_isDebug: 0
+  enableGuiEdit: 0
+  useLan: 0
+  disableTranslate: 0
+  androidTest: 0
+  oldServer: 0
+  assetDictionaries:
+  - {fileID: 4900000, guid: 9eec909ca5e229b40a6fdcf3a6979fb2, type: 3}
+  - {fileID: 4900000, guid: ea3b06f10722658408c017991263b09f, type: 3}
+  - {fileID: 4900000, guid: 6a74d409aabab6f4bbad82076535b230, type: 3}
+  androidMapVersion: 0
+  MapVersion: 0
+  versionDate: 04/26/2026
+  appIds:
+  - ca216548-4ef2-4c4d-a6c9-d959d160d825
+  - b90a7a4a-76bd-4a88-aa30-5f159b31f69a
+  - 35d8975d-c46f-4f89-a5f2-d7f068d79079
+  settingsTxt: '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">
+
+    <html><head>
+
+    <title>300 Multiple Choices</title>
+
+    </head><body>
+
+    <h1>Multiple Choices</h1>
+
+    The document name you requested (<code>/tm/cops.txt</code>) could not be found
+    on this server.
+
+    However, we found documents with names similar to the one you requested.<p>Available
+    documents:
+
+    <ul>
+
+    <li><a href="/tm/cops%3f0,9950551">/tm/cops?0,9950551</a> (common basename)
+
+    </ul>
+
+    <hr>
+
+    <address>Apache/2.4.29 (Ubuntu) Server at tmrace.net Port 80</address>
+
+    </body></html>
+
+'
+  fastLoad: 0
+  disablePool: 0

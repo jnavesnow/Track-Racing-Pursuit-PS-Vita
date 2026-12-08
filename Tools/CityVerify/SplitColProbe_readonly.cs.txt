@@ -1,0 +1,76 @@
+﻿// TEMPORARY read-only probe: checks merged road colliders line up with the rendered road.
+using System.Collections;
+using System.IO;
+using UnityEngine;
+
+public static class SplitColProbeBootstrap
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Boot()
+    {
+        if (Application.platform != RuntimePlatform.PSP2) return;
+        GameObject go = new GameObject("SplitColProbe");
+        Object.DontDestroyOnLoad(go);
+        go.AddComponent<SplitColProbe>();
+    }
+}
+
+public class SplitColProbe : MonoBehaviour
+{
+    private string logPath = "ux0:/data/ABCD12345/splitcol.txt";
+    private bool cityDone;
+
+    private void Write(string s) { try { File.AppendAllText(logPath, s + "\n"); } catch { } }
+
+    private IEnumerator Start()
+    {
+        Write("probe start");
+        yield return new WaitForSeconds(10f);
+        Write("NET " + VitaNetLog.Summary().Replace("\n", " | "));
+        // Same path as Training: offline room on City.
+        LoaderHud hud = null;
+        float t0 = Time.realtimeSinceStartup;
+        while ((hud = Object.FindObjectOfType<LoaderHud>()) == null && Time.realtimeSinceStartup - t0 < 60f) yield return null;
+        if (hud != null)
+        {
+            if (bs.win != null && bs.win.enabled) bs.win.CloseWindow();
+            typeof(LoaderHud).GetMethod("singlePlayer_click", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(hud, null);
+            yield return new WaitForSeconds(2f);
+            if (bs.win != null && bs.win.actStr == "SelectMapWindow")
+            {
+                bs.hostRoom.customProperties["map"] = "City";
+                bs.settings.mpVersion = 10;
+                bs._Loader.HostRoom();
+                bs.win.CloseWindow();
+            }
+        }
+        t0 = Time.realtimeSinceStartup;
+        while (Application.loadedLevelName != "City" && Time.realtimeSinceStartup - t0 < 120f) yield return null;
+        yield return new WaitForSeconds(5f);
+        Write("scene=" + Application.loadedLevelName);
+        foreach (MeshCollider mc in Object.FindObjectsOfType<MeshCollider>())
+        {
+            if (mc.sharedMesh == null || mc.sharedMesh.name != mc.gameObject.name) continue;
+            Renderer r = mc.GetComponent<Renderer>();
+            Mesh m = mc.sharedMesh;
+            Vector3[] v = m.vertices;
+            int[] tri = m.triangles;
+            int hits = 0, tested = 0;
+            int step = Mathf.Max(1, tri.Length / 3 / 400);
+            for (int i = 0; i + 2 < tri.Length; i += 3 * step)
+            {
+                Vector3 c = mc.transform.TransformPoint((v[tri[i]] + v[tri[i + 1]] + v[tri[i + 2]]) / 3f);
+                Vector3 n = Vector3.Cross(mc.transform.TransformPoint(v[tri[i + 1]]) - mc.transform.TransformPoint(v[tri[i]]), mc.transform.TransformPoint(v[tri[i + 2]]) - mc.transform.TransformPoint(v[tri[i]]));
+                if (n.sqrMagnitude < 1e-6f || Mathf.Abs(n.normalized.y) < 0.3f) continue; // drivable-ish faces only
+                tested++;
+                RaycastHit h;
+                if (mc.Raycast(new Ray(c + Vector3.up * 1.5f, Vector3.down), out h, 3f) || mc.Raycast(new Ray(c - Vector3.up * 1.5f, Vector3.up), out h, 3f)) hits++;
+            }
+            Write("COL " + mc.gameObject.name + " active=" + mc.gameObject.activeInHierarchy + " mesh=" + m.name + " verts=" + m.vertexCount
+                + " colBounds=" + mc.bounds.center.ToString("F1") + "/" + mc.bounds.size.ToString("F1")
+                + " renBounds=" + (r != null ? r.bounds.center.ToString("F1") + "/" + r.bounds.size.ToString("F1") + " static=" + r.isPartOfStaticBatch : "none")
+                + " rayHits=" + hits + "/" + tested);
+        }
+        Write("DONE");
+    }
+}

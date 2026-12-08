@@ -1,0 +1,10 @@
+capture:00_before_c
+key:C:150
+wait:1
+capture:01_c1
+key:C:150
+wait:1
+capture:02_c2
+key:C:150
+wait:1
+capture:03_c3

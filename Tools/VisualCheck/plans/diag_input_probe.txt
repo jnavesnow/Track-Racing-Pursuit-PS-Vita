@@ -1,0 +1,13 @@
+capture:00_before
+key:X:500
+wait:1
+capture:01_x
+key:C:500
+wait:1
+capture:02_c
+key:W:500
+wait:1
+capture:03_w
+key:{UP}:500
+wait:1
+capture:04_up

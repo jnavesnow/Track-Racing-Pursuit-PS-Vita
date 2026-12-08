@@ -1,0 +1,7 @@
+wait:1
+capture:f0_before
+key:{RIGHT}:80;{RIGHT}:80;{RIGHT}:80;{RIGHT}:80
+capture:f1_focus_host
+key:X:80
+wait:3
+capture:f2_after_host

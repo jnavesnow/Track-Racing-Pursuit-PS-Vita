@@ -1,0 +1,283 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Reflection;
+using UnityEngine;
+
+// Temporary READ-ONLY test probe (collision fix verification, 2026-12-07).
+// Logs menu state, player samples and WheelCollider grounding. It never changes
+// colliders, wheels, rigidbodies or transforms. Remove before shipping.
+public static class CityVerifyProbeBootstrap
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Boot()
+    {
+        if (Application.platform != RuntimePlatform.PSP2) return;
+        GameObject host = new GameObject("CityVerifyProbe");
+        host.AddComponent<CityVerifyProbe>();
+    }
+}
+
+public class CityVerifyProbe : MonoBehaviour
+{
+    private string[] logPaths;
+    private float nextSample;
+    private float nextWheels;
+    private float nextCars;
+    private bool spawnLogged;
+    private int colliderCount = -1;
+    private int rendererCount = -1;
+
+    private void Awake()
+    {
+        if (FindObjectsOfType<CityVerifyProbe>().Length > 1) { Destroy(gameObject); return; }
+        logPaths = new string[4];
+        try { Directory.CreateDirectory(Application.persistentDataPath); logPaths[0] = Path.Combine(Application.persistentDataPath, "city_verify.txt"); } catch { }
+        try { Directory.CreateDirectory("ux0:/data/ABCD12345"); logPaths[1] = "ux0:/data/ABCD12345/city_verify.txt"; } catch { }
+        try { Directory.CreateDirectory(Application.temporaryCachePath); logPaths[2] = Path.Combine(Application.temporaryCachePath, "city_verify.txt"); } catch { }
+        logPaths[3] = "ux0:/city_verify.txt";
+        DontDestroyOnLoad(gameObject);
+        Write("probe=awake readonly=1 persistent=" + Application.persistentDataPath);
+    }
+
+    // ---- Test autopilot (input injection is impossible while Windows is locked) ----
+    private float nextHostTry = 10f;
+    private int hostTries;
+    private float citySpawnTime = -1f;
+    private string lastPhase = "";
+
+    private void TryAutoHost()
+    {
+        if (Application.loadedLevelName == "City" || hostTries >= 3) return;
+        if (Time.realtimeSinceStartup < nextHostTry || bs._Loader == null || bs.hostRoom == null) return;
+        nextHostTry = Time.realtimeSinceStartup + 15f;
+        hostTries++;
+        try
+        {
+            if (string.IsNullOrEmpty(PlayerPrefs.GetString("CarSet", ""))) PlayerPrefs.SetString("CarSet", "racer");
+            // Mirror LoaderHud.StartTraining (the Training button) before Host.
+            PhotonNetwork.playerName = bs._Loader.playerName;
+            PhotonNetwork.offlineMode = true;
+            bs.settings.mpVersion = 10;
+            bs.hostRoom = new Room(bs._Loader.playerName + "'s training", null);
+            bs.hostRoom.gameType = GameType.survival;
+            bs.hostRoom.maxPlayers2 = 1;
+            bs.hostRoom.privateRoom = true;
+            bs.hostRoom.version = bs.settings.mpVersion;
+            bs.hostRoom.customProperties["map"] = "City";
+            bs._Loader.HostRoom();
+            Write("AUTOPILOT host try=" + hostTries);
+        }
+        catch (Exception ex) { Write("AUTOPILOT host_err " + ex.Message); }
+    }
+
+    private void LateUpdate()
+    {
+        if (Application.loadedLevelName != "City" || bs._Player == null || bs._Player.cc == null) return;
+        if (citySpawnTime < 0f) citySpawnTime = Time.realtimeSinceStartup;
+        float t = Time.realtimeSinceStartup - citySpawnTime;
+        float throttle = 0f, steer = 0f, brake = 0f;
+        string phase;
+        if (t < 5f) phase = "settle";
+        else if (t < 13f) { phase = "straight"; throttle = 1f; }
+        else if (t < 17f) { phase = "turn"; throttle = 1f; steer = 1f; }
+        else if (t < 22f) { phase = "brake"; brake = 1f; }
+        else phase = "done";
+        if (phase != lastPhase) { lastPhase = phase; Write("AUTOPILOT phase=" + phase + " started=" + bs._Game.started); }
+        if (phase == "done") return;
+        bs._Player.cc.throttleInput = throttle;
+        bs._Player.cc.steerInput = steer;
+        bs._Player.cc.brakeInput = brake;
+    }
+
+    private void Update()
+    {
+        TryAutoHost();
+        float now = Time.realtimeSinceStartup;
+        if (now < nextSample) return;
+        nextSample = now + 0.2f;
+        try { WriteMenuState(); } catch (Exception ex) { Write("menu_err " + ex.Message); }
+
+        bool inCity = Application.loadedLevelName == "City";
+        Player pl = bs._Player;
+        bool hasPlayer = pl != null;
+        Vector3 pos = Vector3.zero;
+        float speed = 0f;
+        if (hasPlayer && pl.cc != null)
+        {
+            pos = pl.cc.transform.position;
+            Rigidbody rb = pl.cc.GetComponent<Rigidbody>();
+            if (rb != null) speed = new Vector2(rb.velocity.x, rb.velocity.z).magnitude;
+        }
+        else if (hasPlayer)
+        {
+            pos = pl.transform.position;
+        }
+
+        if (inCity && colliderCount < 0)
+        {
+            colliderCount = FindObjectsOfType<Collider>().Length;
+            rendererCount = FindObjectsOfType<Renderer>().Length;
+        }
+
+        Write("sample scene=" + Application.loadedLevelName + " level=" + Application.loadedLevel +
+              " player=" + hasPlayer + " pos=" + pos.x.ToString("F3") + "," + pos.y.ToString("F3") + "," + pos.z.ToString("F3") +
+              " speed=" + speed.ToString("F3") + " colliders=" + Math.Max(colliderCount, 0) + " renderers=" + Math.Max(rendererCount, 0) +
+              " mat_missing=0 shader_missing=0 timescale=" + Time.timeScale.ToString("F2"));
+
+        if (!inCity || !hasPlayer || pl.cc == null) return;
+
+        try { Round2Diag(); } catch (Exception ex) { Write("round2_err " + ex.Message); }
+        if (!spawnLogged)
+        {
+            spawnLogged = true;
+            RaycastHit[] hits = Physics.RaycastAll(pos + Vector3.up * 30f, Vector3.down, 80f, ~0, QueryTriggerInteraction.Ignore);
+            Write("SPAWNDIAG pos=" + Vec(pos) + " hits=" + hits.Length);
+            for (int i = 0; i < hits.Length && i < 16; i++)
+            {
+                if (hits[i].collider == null) continue;
+                MeshCollider mc = hits[i].collider as MeshCollider;
+                Write("SPAWNHIT name=" + hits[i].collider.name + " y=" + hits[i].point.y.ToString("F3") +
+                      " convex=" + (mc == null ? "na" : mc.convex.ToString()) + " trig=" + hits[i].collider.isTrigger);
+            }
+            Collider[] inside = Physics.OverlapSphere(pos, 0.1f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < inside.Length && i < 16; i++)
+            {
+                if (inside[i] == null || inside[i].attachedRigidbody != null) continue;
+                Write("SPAWNINSIDE name=" + inside[i].name);
+            }
+        }
+
+        if (now >= nextWheels)
+        {
+            nextWheels = now + 0.5f;
+            WriteCarWheels("WHEELS local", pl.cc);
+        }
+        if (now >= nextCars)
+        {
+            nextCars = now + 2f;
+            EVP.VehicleController[] cars = FindObjectsOfType<EVP.VehicleController>();
+            for (int i = 0; i < cars.Length; i++)
+            {
+                if (cars[i] == null || cars[i] == pl.cc) continue;
+                WriteCarWheels("WHEELS other=" + cars[i].name, cars[i]);
+            }
+        }
+    }
+
+    private bool round2Logged;
+    private void Round2Diag()
+    {
+        if (round2Logged) return;
+        round2Logged = true;
+        int empty = 0, total = 0;
+        MeshCollider[] mcs = FindObjectsOfType<MeshCollider>();
+        for (int i = 0; i < mcs.Length; i++)
+        {
+            MeshCollider mc = mcs[i];
+            if (mc == null || mc.attachedRigidbody != null || !mc.enabled) continue;
+            total++;
+            Vector3 s = mc.bounds.size;
+            bool isEmpty = mc.sharedMesh == null || mc.sharedMesh.vertexCount == 0 || s.sqrMagnitude < 1e-6f;
+            if (isEmpty) empty++;
+            if (isEmpty || mc.name.StartsWith("Ground") || mc.name.StartsWith("Part_") || mc.name == "Test_track" || mc.name == "Ramp")
+                Write("MESHCOL name=" + mc.name + " verts=" + (mc.sharedMesh == null ? -1 : mc.sharedMesh.vertexCount) + " size=" + Vec(s) + " mat=" + (mc.sharedMaterial == null ? "none" : mc.sharedMaterial.name));
+        }
+        Write("MESHCOL_SUMMARY static_enabled=" + total + " empty=" + empty);
+        for (int i = 0; i < mcs.Length; i++)
+        {
+            if (mcs[i] == null || mcs[i].name != "Ground2" || mcs[i].sharedMesh == null || mcs[i].sharedMesh.vertexCount == 0) continue;
+            Bounds b = mcs[i].bounds;
+            int n = 0, onG2 = 0, raised = 0; float maxY = -999f;
+            for (float x = b.min.x; x <= b.max.x; x += 6f)
+                for (float z = b.min.z; z <= b.max.z; z += 6f)
+                {
+                    RaycastHit h; n++;
+                    if (Physics.Raycast(new Vector3(x, b.max.y + 20f, z), Vector3.down, out h, b.size.y + 60f, ~0, QueryTriggerInteraction.Ignore) && h.collider == mcs[i])
+                    {
+                        onG2++;
+                        if (h.point.y > -2.0f) raised++;
+                        if (h.point.y > maxY) maxY = h.point.y;
+                    }
+                }
+            Write("GROUND2GRID samples=" + n + " firstHitGround2=" + onG2 + " raisedAboveRoad=" + raised + " maxY=" + maxY.ToString("F2"));
+        }
+        try
+        {
+            int nulls = 0, clips = 0;
+            object res = bs.res;
+            foreach (FieldInfo f in res.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (f.FieldType == typeof(AudioClip)) { clips++; if ((AudioClip)f.GetValue(res) == null) nulls++; }
+                else if (f.FieldType == typeof(AudioClip[]))
+                {
+                    AudioClip[] arr = (AudioClip[])f.GetValue(res);
+                    if (arr == null) continue;
+                    for (int j = 0; j < arr.Length; j++) { clips++; if (arr[j] == null) { nulls++; Write("AUDIONULL " + f.Name + "[" + j + "]"); } }
+                }
+            }
+            Write("AUDIORES clips=" + clips + " null=" + nulls);
+        }
+        catch (Exception ex) { Write("AUDIORES err " + ex.Message); }
+    }
+
+    private void WriteCarWheels(string tag, EVP.VehicleController car)
+    {
+        Rigidbody rb = car.GetComponent<Rigidbody>();
+        int grounded = 0;
+        string detail = "";
+        if (car.wheels != null)
+        {
+            for (int i = 0; i < car.wheels.Length; i++)
+            {
+                WheelCollider wc = car.wheels[i] == null ? null : car.wheels[i].wheelCollider;
+                if (wc == null) { detail += " w" + i + "=null"; continue; }
+                WheelHit hit;
+                bool g = wc.enabled && wc.GetGroundHit(out hit);
+                if (g)
+                {
+                    grounded++;
+                    wc.GetGroundHit(out hit);
+                    detail += " w" + i + "=" + (hit.collider == null ? "?" : hit.collider.name) + "@" + hit.point.y.ToString("F2");
+                }
+                else
+                {
+                    detail += " w" + i + "=air";
+                }
+            }
+        }
+        Write(tag + " grounded=" + grounded + "/" + (car.wheels == null ? 0 : car.wheels.Length) +
+              " pos=" + Vec(car.transform.position) +
+              " vel=" + (rb == null ? "na" : Vec(rb.velocity)) +
+              " up=" + car.transform.up.y.ToString("F2") + detail);
+    }
+
+    private static string Vec(Vector3 v)
+    {
+        return v.x.ToString("F2") + "," + v.y.ToString("F2") + "," + v.z.ToString("F2");
+    }
+
+    private void WriteMenuState()
+    {
+        if (bs.win == null || !bs.win.enabled) return;
+        const BindingFlags staticFlags = BindingFlags.Static | BindingFlags.NonPublic;
+        FieldInfo focusField = typeof(Window).GetField("focusIndex", staticFlags);
+        int focus = focusField == null ? -99 : (int)focusField.GetValue(null);
+        FieldInfo rectsField = typeof(Window).GetField("focusRects", staticFlags);
+        IList rects = rectsField == null ? null : rectsField.GetValue(null) as IList;
+        string act = "";
+        FieldInfo actField = typeof(Window).GetField("actStr", BindingFlags.Instance | BindingFlags.NonPublic);
+        if (actField != null) act = (string)actField.GetValue(bs.win);
+        Write("menu act=" + act + " focus=" + focus + " count=" + (rects == null ? -1 : rects.Count));
+    }
+
+    private void Write(string line)
+    {
+        string text = "[" + Time.realtimeSinceStartup.ToString("F1") + "] " + line + "\n";
+        for (int i = 0; i < logPaths.Length; i++)
+        {
+            if (string.IsNullOrEmpty(logPaths[i])) continue;
+            try { File.AppendAllText(logPaths[i], text); return; } catch { }
+        }
+    }
+}

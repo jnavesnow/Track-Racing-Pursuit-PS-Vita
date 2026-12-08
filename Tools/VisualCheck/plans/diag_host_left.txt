@@ -1,0 +1,4 @@
+capture:00_select_map
+key:{LEFT}:150;X:150
+wait:30
+capture:01_after_left_x

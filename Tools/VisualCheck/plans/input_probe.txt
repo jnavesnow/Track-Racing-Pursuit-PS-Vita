@@ -1,0 +1,8 @@
+key:X:100
+wait:2
+capture:after_cross
+key:{DOWN}:100
+wait:1
+key:X:100
+wait:3
+capture:after_down_cross
